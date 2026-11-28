@@ -860,6 +860,8 @@ app.post(["/api/translate-series", "/api/batch-video", "/api/merge-episodes", "/
     res.status(500).json({ ok: false, success: false, error: err.message });
   }
 });
+app.use(require('./studio-routes'));
+
 
 app.get(["/api/jobs/:id", "/api/video/jobs/:id", "/api/status/:id", "/api/video/status/:id", "/api/tasks/:id"], (req, res) => {
   const job = jobs.get(req.params.id);
