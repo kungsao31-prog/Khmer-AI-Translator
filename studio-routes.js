@@ -20,6 +20,8 @@ const UPLOAD_DIR = path.join(__dirname, 'public', 'studio_files');
 if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 }
+router.use('/studio_files', express.static(UPLOAD_DIR));
+
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOAD_DIR),
