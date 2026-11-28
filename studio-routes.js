@@ -101,16 +101,18 @@ router.post('/api/studio/transcribe-translate', async (req, res) => {
     const audioBase64 = fs.readFileSync(audioTmp).toString('base64');
     fs.unlinkSync(audioTmp);
 
-    const prompt = `ស្តាប់សំឡេងក្នុងឯកសារនេះ (ភាសាដើម: ${sourceLang}) រួចបំបែកជាឃ្លាៗតាមពេលវេលាជាក់ស្តែង។
+        const langHint = sourceLang === 'auto' ? 'គ្រប់ភាសាទាំងអស់ (ចិន អង់គ្លេស ថៃ កូរ៉េ វៀតណាម)' : `${sourceLang} (និងភាសាផ្សេងទៀតដែលឮក្នុងវីដេអូ)`;
+    const prompt = `ស្តាប់សំឡេងនិយាយ ឬសំឡេងនិទានរឿងទាំងអស់ក្នុងឯកសារនេះ (${langHint}) ដោយយកចិត្តទុកដាក់បំផុត រួចបំបែកជាឃ្លាៗតាមពេលវេលាជាក់ស្តែង។
 សម្រាប់ឃ្លានីមួយៗ សូមផ្តល់៖
-1. start: ពេលចាប់ផ្តើមគិតជាវិនាទី (ឧទាហរណ៍ 0.5)
-2. end: ពេលបញ្ចប់គិតជាវិនាទី (ឧទាហរណ៍ 3.2)
+1. start: ពេលចាប់ផ្តើមគិតជាវិនាទី (ឧទាហរណ៍ 1.2)
+2. end: ពេលបញ្ចប់គិតជាវិនាទី (ឧទាហរណ៍ 4.5)
 3. original: អត្ថបទដើមដែលស្តាប់ឮ
-4. khmer: ការបកប្រែជាភាសាខ្មែរបែបនិយាយរឿងធម្មជាតិ ពិរោះស្តាប់
-5. gender: ភេទអ្នកនិយាយ ("female" ឬ "male")
+4. khmer: ការបកប្រែជាភាសាខ្មែរបែបនិយាយរឿងធម្មជាតិ រលូន ពិរោះស្តាប់
+5. gender: ភេទអ្នកនិយាយ ("female" សម្រាប់ស្រី ឬ "male" សម្រាប់ប្រុស)
 
-ឆ្លើយតបជា JSON Array សុទ្ធសាធតាមទម្រង់នេះប៉ុណ្ណោះ កុំដាក់អក្សរផ្សេង៖
-[{"start":0,"end":3.5,"original":"...","khmer":"...","gender":"female"}]`;
+ត្រូវតែដកស្រង់គ្រប់ឃ្លាដែលមានមនុស្សនិយាយ ឬនិទាន ទោះសំឡេងតិចក៏ដោយ។ ឆ្លើយតបជា JSON Array សុទ្ធសាធតាមទម្រង់នេះប៉ុណ្ណោះ៖
+[{"start":0.5,"end":3.2,"original":"...","khmer":"...","gender":"female"}]`;
+    
 
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
