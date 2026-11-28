@@ -1,8 +1,10 @@
 {
-  "appId": "com.khmeraitranslator.pro",
-  "appName": "Khmer AI Translator Pro",
+  "appId": "com.khmeraitranslator.app",
+  "appName": "Khmer AI SRT Studio",
   "webDir": "dist",
   "server": {
-    "androidScheme": "https"
+    "url": "https://khmer-ai-translator-rb2a.onrender.com/studio.html",
+    "androidScheme": "https",
+    "cleartext": true
   }
 }
