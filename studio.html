@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Khmer AI SRT • Audio Workspace</title>
+  <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #090e1a;
+      --bg-panel: #111827;
+      --bg-card: #1a2336;
+      --cyan: #22d3ee;
+      --cyan-glow: rgba(34, 211, 238, 0.35);
+      --purple: #a855f7;
+      --emerald: #10b981;
+      --pink: #ec4899;
+      --amber: #f59e0b;
+      --border: #263248;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Kantumruy Pro', sans-serif; }
+    body { background: var(--bg-dark); color: var(--text); overflow-x: hidden; padding-bottom: 18px; }
+
+    /* Top Header Bar */
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 10px 14px; background: #0d1424; border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 50;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; }
+    .brand-icon {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--cyan), var(--purple));
+      display: flex; align-items: center; justify-content: center; font-weight: 700; color: #000;
+    }
+    .brand h1 { font-size: 14px; font-weight: 700; color: #fff; line-height: 1.2; }
+    .brand span { font-size: 10px; color: var(--cyan); letter-spacing: 0.8px; display: block; }
+
+    .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    select, input[type="text"], input[type="password"], textarea {
+      background: var(--bg-card); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 10px; font-size: 12px; outline: none;
+    }
+    .btn {
+      border: none; border-radius: 8px; padding: 7px 11px; font-size: 12px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px; color: #fff;
+      transition: 0.15s;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn-cyan { background: #0891b2; }
+    .btn-purple { background: #7e22ce; }
+    .btn-amber { background: #d97706; }
+    .btn-emerald { background: #059669; }
+    .btn-dark { background: var(--bg-card); border: 1px solid var(--border); }
+
+    /* Main Workspace Layout */
+    .workspace {
+      display: grid; grid-template-columns: 68px 330px 1fr; gap: 10px;
+      padding: 10px; max-width: 1400px; margin: 0 auto;
+    }
+    @media (max-width: 900px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    /* Left Tool Dock */
+    .tool-dock {
+      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+    @media (max-width: 900px) {
+      .tool-dock {
+        flex-direction: row; overflow-x: auto; justify-content: flex-start; padding: 8px;
+      }
+    }
+    .tool-btn {
+      min-width: 56px; padding: 7px 4px; border-radius: 10px; background: transparent;
+      border: 1px solid transparent; color: var(--muted); cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10px;
+    }
+    .tool-btn.active {
+      background: rgba(34, 211, 238, 0.12); border-color: var(--cyan); color: var(--cyan);
+    }
+    .tool-btn .ico { font-size: 17px; }
+
+    /* Center Video Preview Panel */
+    .preview-panel {
+      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px; display: flex; flex-direction: column; align-items: center;
+    }
+    .preview-header {
+      width: 100%; display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 8px; font-size: 12px; gap: 6px;
+    }
+    .video-frame {
+      position: relative; width: 245px; height: 435px; background: #000;
+      border-radius: 16px; border: 2px solid var(--cyan);
+      box-shadow: 0 0 18px var(--cyan-glow); overflow: hidden;
+    }
+    .video-frame video { width: 100%; height: 100%; object-fit: contain; }
+
+    /* Live Overlays on Video */
+    .overlay-top-title {
+      position: absolute; top: 18px; left: 8px; right: 8px;
+      background: rgba(0, 0, 0, 0.72); color: #fde047; font-weight: 700;
+      font-size: 14px; text-align: center; padding: 5px 8px; border-radius: 6px;
+      pointer-events: none; display: none; z-index: 10;
+    }
+    .overlay-blur-box {
+      position: absolute; left: 10%; top: 72%; width: 80%; height: 12%;
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      background: rgba(255, 255, 255, 0.15); border: 1px dashed var(--cyan);
+      display: none; z-index: 9; pointer-events: none;
+    }
+    .overlay-sub {
+      position: absolute; bottom: 26px; left: 10px; right: 10px;
+      text-align: center; color: #fff; font-weight: 700; font-size: 14px;
+      text-shadow: 0 2px 4px #000, 0 0 3px #000; pointer-events: none; z-index: 11;
+    }
+
+    .player-controls {
+      width: 100%; margin-top: 10px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .time-row { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+    .time-row input[type="range"] { flex: 1; accent-color: var(--cyan); }
+    .ctrl-btns { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+
+    /* Tool Drawer Box under Video */
+    .tool-settings {
+      width: 100%; margin-top: 10px; background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px; font-size: 12px; display: none;
+    }
+    .tool-settings.show { display: block; }
+    .slider-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+    .slider-grid label { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); }
+
+    /* Right Workspace Panel */
+    .right-panel {
+      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px; display: flex; flex-direction: column; min-height: 480px;
+    }
+    .tab-bar {
+      display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 10px;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      padding: 6px 11px; border-radius: 8px; background: var(--bg-card); color: var(--muted);
+      border: 1px solid var(--border); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .tab-btn.active { background: var(--cyan); color: #000; border-color: var(--cyan); }
+
+    .tab-content { display: none; flex: 1; overflow-y: auto; max-height: 450px; }
+    .tab-content.active { display: block; }
+
+    /* Cue Cards */
+    .cue-item {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px; margin-bottom: 8px; transition: 0.15s;
+    }
+    .cue-item.playing { border-color: var(--cyan); box-shadow: 0 0 10px rgba(34,211,238,0.2); }
+    .cue-top {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 6px; margin-bottom: 6px; font-size: 11px;
+    }
+    .badge-time { background: #0f172a; color: var(--cyan); padding: 2px 7px; border-radius: 6px; font-weight: 600; }
+    .badge-female { background: rgba(236,72,153,0.2); color: #f472b6; border: 1px solid #ec4899; padding: 2px 8px; border-radius: 12px; cursor: pointer; }
+    .badge-male { background: rgba(56,189,248,0.2); color: #38bdf8; border: 1px solid #0284c7; padding: 2px 8px; border-radius: 12px; cursor: pointer; }
+
+    .cue-text {
+      width: 100%; background: #0f172a; border: 1px solid #28354d; color: #fff;
+      border-radius: 6px; padding: 6px 8px; font-size: 13px; resize: vertical; min-height: 42px;
+    }
+
+    /* Bottom Audio Timeline */
+    .timeline-box {
+      max-width: 1400px; margin: 10px auto 0; background: var(--bg-panel);
+      border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+    }
+    .timeline-header {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px;
+    }
+    .track-row {
+      display: grid; grid-template-columns: 120px 1fr; gap: 8px; align-items: center;
+      margin-bottom: 6px; background: #0c1220; padding: 6px; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .track-label { font-size: 11px; font-weight: 600; }
+    .track-lane {
+      position: relative; height: 34px; background: #131c31; border-radius: 6px; overflow: hidden;
+    }
+    .cue-block {
+      position: absolute; top: 4px; height: 26px; background: linear-gradient(90deg, #ec4899, #a855f7);
+      border-radius: 5px; font-size: 9px; color: #fff; padding: 2px 4px; overflow: hidden;
+      white-space: nowrap; border: 1px solid rgba(255,255,255,0.25);
+    }
+    .bgm-wave {
+      width: 100%; height: 100%;
+      background: repeating-linear-gradient(90deg, rgba(34,211,238,0.25) 0px, rgba(34,211,238,0.65) 3px, transparent 3px, transparent 6px);
+      display: none;
+    }
+    .playhead {
+      position: absolute; top: 0; bottom: 0; width: 2px; background: #fde047; left: 0%; z-index: 5;
+    }
+    .status-toast {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      background: #1e293b; border: 1px solid var(--cyan); color: #fff;
+      padding: 8px 16px; border-radius: 20px; font-size: 12px; z-index: 100; display: none;
+    }
+
+    /* Login Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.78);
+      display: none; align-items: center; justify-content: center; z-index: 200; padding: 16px;
+    }
+    .modal-box {
+      background: var(--bg-panel); border: 1px solid var(--cyan); border-radius: 14px;
+      padding: 18px; width: 100%; max-width: 340px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Header -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-icon">SRT</div>
+      <div>
+        <h1>Khmer AI SRT Studio</h1>
+        <span>AUDIO & DUBBING WORKSPACE</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <select id="sourceLang">
+        <option value="zh">ចិន (zh)</option>
+        <option value="en">អង់គ្លេស (en)</option>
+        <option value="th">ថៃ (th)</option>
+        <option value="ko">កូរ៉េ (ko)</option>
+      </select>
+      <button class="btn btn-amber" onclick="runGeminiTranscribe()">✨ Transcript ឡើងវិញ</button>
+      <button class="btn btn-purple" onclick="generateAllTTS()">🎙️ បង្កើតសំឡេង AI ទាំងអស់</button>
+      <button class="btn btn-emerald" onclick="renderFinalVideo()">⬇️ Export MP4</button>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <!-- Left Vertical/Horizontal Tool Dock -->
+    <div class="tool-dock">
+      <button class="tool-btn active" onclick="selectTool('gemini', this)"><span class="ico">✨</span>Gemini</button>
+      <button class="tool-btn" onclick="separateAudio()"><span class="ico">〰️</span>Separate</button>
+      <button class="tool-btn" onclick="selectTool('sub', this)"><span class="ico">💬</span>Sub</button>
+      <button class="tool-btn" onclick="selectTool('blur', this)"><span class="ico">💧</span>Blur</button>
+      <button class="tool-btn" onclick="selectTool('text', this)"><span class="ico">🅃</span>Text</button>
+      <button class="tool-btn" onclick="selectTool('color', this)"><span class="ico">🎨</span>Color</button>
+      <button class="tool-btn" onclick="switchTab('tab-dub')"><span class="ico">🎤</span>Voice</button>
+    </div>
+
+    <!-- Center Video Preview -->
+    <div class="preview-panel">
+      <div class="preview-header">
+        <span style="color:var(--cyan);font-weight:600;">📱 9:16 • MP4</span>
+        <div style="display:flex;gap:5px;">
+          <button class="btn btn-amber" style="padding:4px 8px;" onclick="saveCurrentProject()">💾 Save All</button>
+          <label class="btn btn-cyan" style="padding:4px 8px;">
+            + New Video
+            <input type="file" id="videoInput" accept="video/*" hidden onchange="uploadVideo(event)" />
+          </label>
+        </div>
+      </div>
+
+      <div class="video-frame" id="videoFrame">
+        <video id="mainVideo" playsinline></video>
+        <div class="overlay-top-title" id="overlayTopTitle">ចំណងជើងរឿង</div>
+        <div class="overlay-blur-box" id="overlayBlurBox"></div>
+        <div class="overlay-sub" id="overlaySub"></div>
+      </div>
+
+      <div class="player-controls">
+        <div class="time-row">
+          <span id="curTimeLabel">00:00</span>
+          <input type="range" id="seekBar" min="0" max="100" value="0" step="0.1" oninput="seekVideo(this.value)" />
+          <span id="durTimeLabel">00:00</span>
+        </div>
+        <div class="ctrl-btns">
+          <button class="btn btn-dark" onclick="stepTime(-3)">⏮ -3s</button>
+          <button class="btn btn-cyan" id="playBtn" onclick="togglePlay()">▶ Play</button>
+          <button class="btn btn-dark" onclick="stepTime(3)">+3s ⏭</button>
+        </div>
+      </div>
+
+      <!-- Dynamic Tool Settings Box -->
+      <div class="tool-settings" id="toolSettings"></div>
+    </div>
+
+    <!-- Right Workspace Panel -->
+    <div class="right-panel">
+      <div class="tab-bar">
+        <button class="tab-btn active" id="btn-tab-setup" onclick="switchTab('tab-setup')">⚙️ វិធីសាស្ត្រ</button>
+        <button class="tab-btn" id="btn-tab-orig" onclick="switchTab('tab-orig')">🇨🇳 អត្ថបទដើម</button>
+        <button class="tab-btn" id="btn-tab-dub" onclick="switchTab('tab-dub')">🇰🇭 បកប្រែ & សំឡេង</button>
+        <button class="tab-btn" id="btn-tab-recents" onclick="switchTab('tab-recents')">📁 គម្រោង (Recents)</button>
+      </div>
+
+      <!-- Tab 1: Setup & Methods -->
+      <div class="tab-content active" id="tab-setup">
+        <div style="background:var(--bg-card);padding:12px;border-radius:10px;border:1px solid var(--border);margin-bottom:10px;">
+          <h3 style="font-size:14px;color:var(--cyan);margin-bottom:6px;">ជ្រើសរើសវិធីសាស្ត្របកប្រែរឿង</h3>
+          <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">
+            បងអាចឱ្យ Gemini ស្តាប់ និងបកប្រែដោយស្វ័យប្រវត្តិ ឬបិទភ្ជាប់អត្ថបទដែលបកប្រែរួចហើយក៏បាន។
+          </p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button class="btn btn-purple" onclick="runGeminiTranscribe()">✨ Transcript Gemini AI (ស្វ័យប្រវត្តិ)</button>
+            <button class="btn btn-cyan" onclick="separateAudio()">〰️ បំបែកភ្លេង BGM</button>
+            <button class="btn btn-dark" onclick="copyFullScript()">📋 Copy អត្ថបទ</button>
+          </div>
+        </div>
+
+        <div style="background:var(--bg-card);padding:12px;border-radius:10px;border:1px solid var(--border);">
+          <h4 style="font-size:13px;color:var(--amber);margin-bottom:6px;">📝 បិទភ្ជាប់អត្ថបទបកប្រែផ្ទាល់ (Paste Script)</h4>
+          <textarea id="pasteScriptBox" rows="6" style="width:100%;" placeholder="បិទភ្ជាប់អត្ថបទខ្មែរតាមបន្ទាត់នីមួយៗនៅទីនេះ..."></textarea>
+          <button class="btn btn-emerald" style="margin-top:8px;" onclick="applyPastedScript()">បញ្ចូលទៅក្នុង Timeline</button>
+        </div>
+      </div>
+
+      <!-- Tab 2: Original Transcript -->
+      <div class="tab-content" id="tab-orig">
+        <div id="origList" style="font-size:12px;color:var(--muted);">មិនទាន់មានអត្ថបទដើមទេ។ សូមចុច "Transcript ឡើងវិញ"។</div>
+      </div>
+
+      <!-- Tab 3: Translation & Dubbing -->
+      <div class="tab-content" id="tab-dub">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span style="font-size:12px;color:var(--cyan);" id="cueCountLabel">0 ឃ្លា</span>
+          <button class="btn btn-dark" style="padding:4px 8px;font-size:11px;" onclick="addNewCue()">+ បន្ថែមឃ្លាថ្មី</button>
+        </div>
+        <div id="dubList"></div>
+      </div>
+
+      <!-- Tab 4: Recents / Saved Projects -->
+      <div class="tab-content" id="tab-recents">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span style="font-size:12px;color:var(--cyan);">គម្រោងដែលបានរក្សាទុក</span>
+          <button class="btn btn-amber" style="padding:4px 8px;font-size:11px;" onclick="saveCurrentProject()">+ រក្សាទុកគម្រោងនេះ</button>
+        </div>
+        <div id="recentsList" style="font-size:12px;color:var(--muted);">មិនទាន់មានគម្រោងរក្សាទុកនៅឡើយទេ។</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Audio Timeline -->
+  <div class="timeline-box">
+    <div class="timeline-header">
+      <span style="font-weight:700;color:var(--cyan);">🎚️ Audio Timeline (តារាងសំឡេង)</span>
+      <span style="font-size:11px;color:var(--muted);" id="timelineInfo">0 Cues • Ready</span>
+    </div>
+
+    <div class="track-row">
+      <div class="track-label" style="color:#f472b6;">🎙️ Voice (AI / ពិត)<br><span style="font-size:9px;color:var(--muted);">Edge TTS Khmer</span></div>
+      <div class="track-lane" id="voiceLane">
+        <div class="playhead" id="playhead1"></div>
+      </div>
+    </div>
+
+    <div class="track-row">
+      <div class="track-label" style="color:var(--cyan);">🎵 BGM (ភ្លេង)<br><span style="font-size:9px;color:var(--muted);">Separated Track</span></div>
+      <div class="track-lane" id="bgmLane">
+        <div class="bgm-wave" id="bgmWave"></div>
+        <div class="playhead" id="playhead2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth Login Modal (If Render asks for Admin Login) -->
+  <div class="modal-backdrop" id="loginModal">
+    <div class="modal-box">
+      <h3 style="font-size:15px;color:var(--cyan);margin-bottom:6px;">🔐 ចូលប្រើប្រាស់ប្រព័ន្ធ</h3>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">សូមបញ្ចូលឈ្មោះ និងលេខសម្ងាត់ Admin របស់បងនៅលើ Render៖</p>
+      <input type="text" id="loginUser" placeholder="ឈ្មោះអ្នកប្រើប្រាស់ (Username)" style="width:100%;margin-bottom:8px;" />
+      <input type="password" id="loginPass" placeholder="លេខសម្ងាត់ (Password)" style="width:100%;margin-bottom:12px;" />
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="btn btn-dark" onclick="document.getElementById('loginModal').style.display='none'">បិទ</button>
+        <button class="btn btn-cyan" onclick="submitLogin()">ចូលប្រើ</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="status-toast" id="toast"></div>
+
+  <script>
+    let state = {
+      projectName: 'File-' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      videoFilename: '',
+      videoUrl: '',
+      bgmFilename: '',
+      bgmUrl: '',
+      duration: 0,
+      cues: [],
+      blur: { enabled: false, x: 10, y: 72, w: 80, h: 12 },
+      topTitle: { enabled: false, text: '' },
+      color: { brightness: 0, contrast: 1, saturation: 1 },
+      subStyle: { showSub: true, fontSize: 16 }
+    };
+
+    const videoEl = document.getElementById('mainVideo');
+    const bgmAudio = new Audio();
+    const cueAudioPlayer = new Audio();
+    let lastPlayedCueIdx = -1;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+
+    function getAuthToken() {
+      return localStorage.getItem('studio_token')
+        || localStorage.getItem('token')
+        || localStorage.getItem('authToken')
+        || localStorage.getItem('jwt')
+        || '';
+    }
+
+    async function apiFetch(url, options = {}) {
+      const token = getAuthToken();
+      const headers = new Headers(options.headers || {});
+      if (token) headers.set('Authorization', `Bearer ${token}`);
+      const res = await fetch(url, { ...options, headers });
+      if (res.status === 401) {
+        document.getElementById('loginModal').style.display = 'flex';
+        throw new Error('សូមបញ្ចូលឈ្មោះ និងលេខសម្ងាត់ជាមុនសិន');
+      }
+      return res;
+    }
+
+    async function submitLogin() {
+      const username = document.getElementById('loginUser').value.trim();
+  const password = document.getElementById('loginPass').value.trim();
+  if (!username || !password) return showToast('សូមបំពេញឈ្មោះ និងលេខសម្ងាត់!');
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+    const data = await res.json();
+    const tok = data.token || data.accessToken || data.jwt || data.data?.token;
+    if (tok) {
+      localStorage.setItem('studio_token', tok);
+      document.getElementById('loginModal').style.display = 'none';
+      showToast('✅ ចូលប្រើប្រាស់ជោគជ័យ! សូមចុចប៊ូតុងម្តងទៀត');
+    } else {
+      showToast('❌ ឈ្មោះ ឬលេខសម្ងាត់មិនត្រឹមត្រូវទេ');
+    }
+  } catch (e) {
+    showToast('❌ មានបញ្ហាក្នុងការភ្ជាប់៖ ' + e.message);
+  }
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 3500);
+}
+
+function formatTime(sec) {
+  const m = Math.floor((sec || 0) / 60);
+  const s = Math.floor((sec || 0) % 60);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function switchTab(tabId) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById(tabId).classList.add('active');
+  const btn = document.getElementById('btn-' + tabId);
+  if (btn) btn.classList.add('active');
+  if (tabId === 'tab-recents') renderRecentsList();
+}
+
+function selectTool(tool, btnEl) {
+  document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+  if (btnEl) btnEl.classList.add('active');
+  const box = document.getElementById('toolSettings');
+  box.classList.add('show');
+
+  if (tool === 'blur') {
+    state.blur.enabled = true;
+    updateOverlays();
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="color:var(--cyan);">💧 ព្រាលបិទបាំងអក្សរចិន (Blur Box)</strong>
+        <label><input type="checkbox" ${state.blur.enabled ? 'checked' : ''} onchange="state.blur.enabled=this.checked;updateOverlays()"> បើក</label>
+      </div>
+      <div class="slider-grid">
+        <label>ទីតាំងលើ-ក្រោម (Y): ${state.blur.y}%
+          <input type="range" min="0" max="90" value="${state.blur.y}" oninput="state.blur.y=+this.value;updateOverlays()">
+        </label>
+        <label>កម្ពស់ (Height): ${state.blur.h}%
+          <input type="range" min="4" max="40" value="${state.blur.h}" oninput="state.blur.h=+this.value;updateOverlays()">
+        </label>
+        <label>ឆ្វេង-ស្តាំ (X): ${state.blur.x}%
+          <input type="range" min="0" max="80" value="${state.blur.x}" oninput="state.blur.x=+this.value;updateOverlays()">
+        </label>
+        <label>ទទឹង (Width): ${state.blur.w}%
+          <input type="range" min="10" max="100" value="${state.blur.w}" oninput="state.blur.w=+this.value;updateOverlays()">
+        </label>
+      </div>`;
+  } else if (tool === 'text') {
+    state.topTitle.enabled = true;
+    updateOverlays();
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong style="color:#fde047;">🅃 ចំណងជើងរឿងខាងលើវីដេអូ</strong>
+        <label><input type="checkbox" ${state.topTitle.enabled ? 'checked' : ''} onchange="state.topTitle.enabled=this.checked;updateOverlays()"> បង្ហាញ</label>
+      </div>
+      <input type="text" style="width:100%;" placeholder="សរសេរចំណងជើងរឿងនៅទីនេះ..." value="${state.topTitle.text}" oninput="state.topTitle.text=this.value;updateOverlays()">`;
+  } else if (tool === 'color') {
+    box.innerHTML = `
+      <strong style="color:var(--amber);">🎨 កែពណ៌វីដេអូ (Color Grading)</strong>
+      <div class="slider-grid">
+        <label>ពន្លឺ (Brightness)
+          <input type="range" min="-0.3" max="0.3" step="0.05" value="${state.color.brightness}" oninput="state.color.brightness=+this.value;updateOverlays()">
+        </label>
+        <label>កម្រិតច្បាស់ (Contrast)
+          <input type="range" min="0.7" max="1.5" step="0.05" value="${state.color.contrast}" oninput="state.color.contrast=+this.value;updateOverlays()">
+        </label>
+      </div>`;
+  } else if (tool === 'sub') {
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="color:var(--cyan);">💬 អក្សររត់ខ្មែរលើវីដេអូ (Subtitles)</strong>
+        <label><input type="checkbox" ${state.subStyle.showSub ? 'checked' : ''} onchange="state.subStyle.showSub=this.checked;updateOverlays()"> បង្ហាញអក្សររត់</label>
+      </div>`;
+  } else {
+    box.classList.remove('show');
+  }
+}
+
+function updateOverlays() {
+  const blurEl = document.getElementById('overlayBlurBox');
+  blurEl.style.display = state.blur.enabled ? 'block' : 'none';
+  blurEl.style.left = state.blur.x + '%';
+  blurEl.style.top = state.blur.y + '%';
+  blurEl.style.width = state.blur.w + '%';
+  blurEl.style.height = state.blur.h + '%';
+
+  const topEl = document.getElementById('overlayTopTitle');
+  topEl.style.display = (state.topTitle.enabled && state.topTitle.text) ? 'block' : 'none';
+  topEl.textContent = state.topTitle.text;
+
+  videoEl.style.filter = `brightness(${1 + state.color.brightness}) contrast(${state.color.contrast}) saturate(${state.color.saturation})`;
+}
+
+// 1. Upload Video
+async function uploadVideo(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    showToast('⏳ កំពុងបញ្ចូលវីដេអូ...');
+    const fd = new FormData();
+    fd.append('video', file);
+    const res = await apiFetch('/api/studio/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.success) {
+      state.projectName = file.name.replace(/\.[^/.]+$/, '');
+      state.videoFilename = data.filename;
+      state.videoUrl = data.videoUrl;
+      state.duration = data.duration || 10;
+      videoEl.src = data.videoUrl;
+      document.getElementById('durTimeLabel').textContent = formatTime(state.duration);
+      showToast('✅ បញ្ចូលវីដេអូរួចរាល់! សូមចុច "Transcript ឡើងវិញ"');
+    } else {
+      showToast('❌ ' + data.error);
+    }
+  } catch (err) {
+    showToast('❌ ' + err.message);
+  }
+}
+
+// 2. Separate BGM
+async function separateAudio() {
+  if (!state.videoFilename) return showToast('សូមជ្រើសរើសវីដេអូជាមុនសិន!');
+  try {
+    showToast('⏳ កំពុងបំបែកសំឡេងនិយាយចេញពីភ្លេង BGM...');
+    const res = await apiFetch('/api/studio/separate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: state.videoFilename })
+    });
+    const data = await res.json();
+    if (data.success) {
+      state.bgmFilename = data.bgmFilename;
+      state.bgmUrl = data.bgmUrl;
+      bgmAudio.src = data.bgmUrl;
+      bgmAudio.volume = 0.25;
+      document.getElementById('bgmWave').style.display = 'block';
+      showToast('✅ បំបែកភ្លេង BGM បានសម្រេច!');
+    } else {
+      showToast('❌ ' + data.error);
+    }
+  } catch (err) {
+    showToast('❌ ' + err.message);
+  }
+}
+
+// 3. Gemini Transcribe & Translate
+async function runGeminiTranscribe() {
+  if (!state.videoFilename) return showToast('សូមជ្រើសរើសវីដេអូជាមុនសិន!');
+  try {
+    showToast('✨ Gemini AI កំពុងស្តាប់ និងបកប្រែរឿង...');
+    const sourceLang = document.getElementById('sourceLang').value;
+    const res = await apiFetch('/api/studio/transcribe-translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: state.videoFilename, sourceLang })
+    });
+    const data = await res.json();
+    if (data.success) {
+      state.cues = data.cues || [];
+      renderWorkspace();
+      switchTab('tab-dub');
+      showToast(`✅ បកប្រែបាន ${state.cues.length} ឃ្លារួចរាល់!`);
+    } else {
+      showToast('❌ ' + data.error);
+    }
+  } catch (err) {
+    showToast('❌ ' + err.message);
+  }
+}
+
+function renderWorkspace() {
+  const origList = document.getElementById('origList');
+  const dubList = document.getElementById('dubList');
+  const voiceLane = document.getElementById('voiceLane');
+
+  document.getElementById('cueCountLabel').textContent = `${state.cues.length} ឃ្លា`;
+  document.getElementById('timelineInfo').textContent = `${state.cues.length} Cues • Ready`;
+
+  origList.innerHTML = '';
+  dubList.innerHTML = '';
+  voiceLane.innerHTML = '<div class="playhead" id="playhead1"></div>';
+
+  const totalDur = state.duration || 60;
+
+  state.cues.forEach((cue, idx) => {
+    const oDiv = document.createElement('div');
+    oDiv.className = 'cue-item';
+    oDiv.innerHTML = `<span class="badge-time">${formatTime(cue.start)}</span> <span style="color:#fff;margin-left:6px;">${cue.original || ''}</span>`;
+    origList.appendChild(oDiv);
+
+    const dDiv = document.createElement('div');
+    dDiv.className = 'cue-item';
+    dDiv.id = `cue-card-${idx}`;
+    const isMale = cue.gender === 'male';
+    dDiv.innerHTML = `
+      <div class="cue-top">
+        <div>
+          <span class="badge-time" onclick="seekToSec(${cue.start})" style="cursor:pointer;">▶ ${formatTime(cue.start)}</span>
+          <span class="${isMale ? 'badge-male' : 'badge-female'}" onclick="toggleGender(${idx})">
+            ${isMale ? '👨 ប្រុស (Piseth)' : '👩 ស្រី (Sreymom)'}
+          </span>
+        </div>
+        <div style="display:flex;gap:4px;">
+          <button class="btn btn-purple" style="padding:3px 7px;font-size:11px;" onclick="ttsSingleCue(${idx})">🔊 AI សំឡេង</button>
+          <button class="btn btn-amber" style="padding:3px 7px;font-size:11px;" id="rec-btn-${idx}" onclick="toggleRecordHuman(${idx})">🎙️ ថតផ្ទាល់</button>
+        </div>
+      </div>
+      <textarea class="cue-text" onchange="state.cues[${idx}].khmer=this.value">${cue.khmer || ''}</textarea>
+    `;
+    dubList.appendChild(dDiv);
+
+    const leftPct = Math.min(98, ((cue.start || 0) / totalDur) * 100);
+    const widthPct = Math.max(2, (((cue.end || cue.start + 2) - (cue.start || 0)) / totalDur) * 100);
+    const blk = document.createElement('div');
+    blk.className = 'cue-block';
+    blk.style.left = leftPct + '%';
+    blk.style.width = widthPct + '%';
+    blk.textContent = cue.khmer || '';
+    voiceLane.appendChild(blk);
+  });
+}
+
+function toggleGender(idx) {
+  state.cues[idx].gender = state.cues[idx].gender === 'male' ? 'female' : 'male';
+  renderWorkspace();
+}
+
+function addNewCue() {
+  const start = videoEl.currentTime || 0;
+  state.cues.push({ start, end: start + 3, original: '', khmer: 'អត្ថបទខ្មែរថ្មី...', gender: 'female' });
+  renderWorkspace();
+}
+
+async function ttsSingleCue(idx) {
+  const cue = state.cues[idx];
+  if (!cue.khmer) return;
+  try {
+    showToast('🔊 កំពុងបង្កើតសំឡេង AI...');
+    const res = await apiFetch('/api/studio/tts-cue', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: cue.khmer, gender: cue.gender })
+    });
+    const data = await res.json();
+    if (data.success) {
+      state.cues[idx].audioUrl = data.audioUrl;
+      state.cues[idx].audioFilename = data.audioFilename;
+      cueAudioPlayer.src = data.audioUrl;
+      cueAudioPlayer.play();
+      showToast('✅ សំឡេង AI រួចរាល់!');
+    }
+  } catch (err) {
+    showToast('❌ ' + err.message);
+  }
+}
+
+async function generateAllTTS() {
+  if (!state.cues.length) return showToast('មិនទាន់មានអត្ថបទបកប្រែទេ!');
+  try {
+    for (let i = 0; i < state.cues.length; i++) {
+      showToast(`🎙️ កំពុងបង្កើតសំឡេងទី ${i + 1}/${state.cues.length}...`);
+      const res = await apiFetch('/api/studio/tts-cue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: state.cues[i].khmer, gender: state.cues[i].gender })
+      });
+      const data = await res.json();
+      if (data.success) {
+        state.cues[i].audioUrl = data.audioUrl;
+        state.cues[i].audioFilename = data.audioFilename;
+      }
+    }
+    showToast('✅ បង្កើតសំឡេង AI ទាំងអស់រួចរាល់!');
+  } catch (err) {
+    showToast('❌ ' + err.message);
+  }
+}
+
+async function toggleRecordHuman(idx) {
+  const btn = document.getElementById(`rec-btn-${idx}`);
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    mediaRecorder.stop();
+    btn.textContent = '🎙️ ថតផ្ទាល់';
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recordedChunks = [];
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+    mediaRecorder.onstop = async () => {
+      const blob = new Blob(recordedChunks, { type: 'audio/webm' });
+      const fd = new FormData();
+      fd.append('voice', blob, `human_${idx}.webm`);
+      showToast('⏳ កំពុងរក្សាទុកសំឡេងមនុស្សពិត...');
+      const res = await apiFetch('/api/studio/upload-human-voice', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (data.success) {
+        state.cues[idx].audioUrl = data.audioUrl;
+        state.cues[idx].audioFilename = data.audioFilename;
+        cueAudioPlayer.src = data.audioUrl;
+        cueAudioPlayer.play();
+        showToast('✅ រក្សាទុកសំឡេងមនុស្សពិតរួចរាល់!');
+      }
+      stream.getTracks().forEach(t => t.stop());
+    };
+    mediaRecorder.start();
+    btn.textContent = '⏹️ ឈប់ថត';
+    showToast('🎙️ កំពុងថតសំឡេងរបស់បង...');
+  } catch (err) {
+    showToast('❌ សូមអនុញ្ញាតឱ្យប្រើមីក្រូហ្វូនលើទូរស័ព្ទ!');
+  }
+}
+
+function applyPastedScript() {
+  const lines = document.getElementById('pasteScriptBox').value.split('\n').map(l => l.trim()).filter(Boolean);
+  if (!lines.length) return;
+  const step = (state.duration || lines.length * 3) / lines.length;
+  state.cues = lines.map((line, i) => ({
+    start: +(i * step).toFixed(1),
+    end: +((i + 1) * step).toFixed(1),
+    original: '',
+    khmer: line,
+    gender: 'female'
+  }));
+  renderWorkspace();
+  switchTab('tab-dub');
+  showToast(`✅ បញ្ចូល ${lines.length} ឃ្លាទៅក្នុង Timeline រួចរាល់!`);
+}
+
+function copyFullScript() {
+  const text = state.cues.map(c => c.khmer || c.original).join('\n');
+  navigator.clipboard.writeText(text);
+  showToast('📋 បានចម្លងអត្ថបទទាំងអស់រួចរាល់!');
+}
+
+// Save & Load Recent Projects
+function saveCurrentProject() {
+  const list = JSON.parse(localStorage.getItem('khmer_srt_projects') || '[]');
+  const item = {
+    id: Date.now(),
+    name: state.projectName || 'File-Project',
+    savedAt: new Date().toLocaleString(),
+    data: state
+  };
+  list.unshift(item);
+  localStorage.setItem('khmer_srt_projects', JSON.stringify(list.slice(0, 15)));
+  showToast('💾 បានរក្សាទុកគម្រោងរួចរាល់!');
+  renderRecentsList();
+}
+
+function renderRecentsList() {
+  const box = document.getElementById('recentsList');
+  const list = JSON.parse(localStorage.getItem('khmer_srt_projects') || '[]');
+  if (!list.length) {
+    box.innerHTML = 'មិនទាន់មានគម្រោងរក្សាទុកនៅឡើយទេ។';
+    return;
+  }
+  box.innerHTML = list.map((p, i) => `
+    <div class="cue-item" style="display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <strong style="color:#fff;">🎬 ${p.name}</strong>
+        <div style="font-size:10px;color:var(--muted);">${p.savedAt} • ${p.data.cues.length} ឃ្លា</div>
+      </div>
+      <button class="btn btn-cyan" style="padding:4px 8px;font-size:11px;" onclick="loadProject(${i})">បើក</button>
+    </div>
+  `).join('');
+}
+
+function loadProject(index) {
+  const list = JSON.parse(localStorage.getItem('khmer_srt_projects') || '[]');
+  if (!list[index]) return;
+  state = list[index].data;
+  if (state.videoUrl) videoEl.src = state.videoUrl;
+  if (state.bgmUrl) { bgmAudio.src = state.bgmUrl; document.getElementById('bgmWave').style.display = 'block'; }
+  updateOverlays();
+  renderWorkspace();
+  switchTab('tab-dub');
+  showToast('📂 បានបើកគម្រោងចាស់ឡើងវិញ!');
+}
+
+// Video Sync & Playback
+function togglePlay() {
+  if (videoEl.paused) {
+    videoEl.muted = !!state.bgmUrl;
+    videoEl.play();
+    if (state.bgmUrl) { bgmAudio.currentTime = videoEl.currentTime; bgmAudio.play(); }
+    document.getElementById('playBtn').textContent = '⏸ Pause';
+  } else {
+    videoEl.pause();
+    bgmAudio.pause();
+    cueAudioPlayer.pause();
+    document.getElementById('playBtn').textContent = '▶ Play';
+  }
+}
+
+function seekVideo(pct) {
+  if (!state.duration) return;
+  const t = (pct / 100) * state.duration;
+  videoEl.currentTime = t;
+  if (state.bgmUrl) bgmAudio.currentTime = t;
+}
+
+function seekToSec(sec) {
+  videoEl.currentTime = sec;
+  if (state.bgmUrl) bgmAudio.currentTime = sec;
+  if (videoEl.paused) togglePlay();
+}
+
+function stepTime(delta) {
+  videoEl.currentTime = Math.max(0, Math.min(state.duration, videoEl.currentTime + delta));
+}
+
+videoEl.addEventListener('timeupdate', () => {
+  const cur = videoEl.currentTime;
+  const dur = videoEl.duration || state.duration || 1;
+  document.getElementById('curTimeLabel').textContent = formatTime(cur);
+  document.getElementById('seekBar').value = (cur / dur) * 100;
+
+  const pct = (cur / dur) * 100;
+  const p1 = document.getElementById('playhead1');
+  const p2 = document.getElementById('playhead2');
+  if (p1) p1.style.left = pct + '%';
+  if (p2) p2.style.left = pct + '%';
+
+  const activeIdx = state.cues.findIndex(c => cur >= c.start && cur <= c.end);
+  const subEl = document.getElementById('overlaySub');
+  if (activeIdx !== -1 && state.subStyle.showSub) {
+    subEl.textContent = state.cues[activeIdx].khmer;
+    if (activeIdx !== lastPlayedCueIdx && !videoEl.paused) {
+      lastPlayedCueIdx = activeIdx;
+      if (state.cues[activeIdx].audioUrl) {
+        cueAudioPlayer.src = state.cues[activeIdx].audioUrl;
+        cueAudioPlayer.play();
+      }
+    }
+  } else {
+    subEl.textContent = '';
+  }
+});
+
+// Final Export MP4
+async function renderFinalVideo() {
+  if (!state.videoFilename) return showToast('សូមបញ្ចូលវីដេអូជាមុនសិន!');
+  try {
+    showToast('🎬 កំពុង Render វីដេអូចុងក្រោយ (សូមរង់ចាំបន្តិច)...');
+    const res = await apiFetch('/api/studio/render', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        videoFilename: state.videoFilename,
+        bgmFilename: state.bgmFilename,
+        cues: state.cues,
+        blur: state.blur,
+        topTitle: state.topTitle,
+        color: state.color,
+        subStyle: state.subStyle
+      })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('🎉 Render រួចរាល់! កំពុងទាញយកវីដេអូ...');
+      const a = document.createElement('a');
+      a.href = data.exportUrl;
+      a.download = 'Khmer_AI_Dubbed_9x16.mp4';
+      a.click();
+    } else {
+      showToast('❌ ' + data.error);
+    }
+  } catch (err) {
+    showToast('❌ ' + err.message);
+  }
+}
+  </script>
+</body>
+</html>
+
+    
