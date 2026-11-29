@@ -133,7 +133,7 @@ router.post('/api/studio/transcribe-translate', async (req, res) => {
 [{"start":0.5,"end":3.2,"original":"...","khmer":"...","gender":"female"}]`;
 
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${apiKey}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -154,7 +154,6 @@ router.post('/api/studio/transcribe-translate', async (req, res) => {
 
     const data = await response.json();
 
-    // ពិនិត្យ Error ពិតប្រាកដពី Gemini API កុំឱ្យលាក់ទុកចេញ 0 Cues
     if (!response.ok || data.error) {
       const errMsg = data?.error?.message || `HTTP ${response.status}`;
       console.error('Gemini API Error:', errMsg);
@@ -167,7 +166,6 @@ router.post('/api/studio/transcribe-translate', async (req, res) => {
       return res.status(500).json({ error: `Gemini មិនបានបញ្ជូនអត្ថបទមកទេ (${reason})` });
     }
 
-    // សម្អាត ```json ប្រសិនបើ Gemini ដាក់មកលើស
     rawText = rawText.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
     const parsed = JSON.parse(rawText);
     const cues = Array.isArray(parsed) ? parsed : (parsed.cues || []);
@@ -198,7 +196,7 @@ async function synthesizeKhmerTTS(text, gender, outPath) {
       console.log('EdgeTTS fallback to Google TTS:', e.message);
     }
   }
-  const url = `[https://translate.google.com/translate_tts?ie=UTF-8&q=$](https://translate.google.com/translate_tts?ie=UTF-8&q=$){encodeURIComponent(text)}&tl=km&client=tw-ob`;
+  const url = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(text)}&tl=km&client=tw-ob`;
   const resp = await fetch(url);
   const buf = Buffer.from(await resp.arrayBuffer());
   fs.writeFileSync(outPath, buf);
@@ -352,4 +350,4 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 });
 
 module.exports = router;
-  
+    
