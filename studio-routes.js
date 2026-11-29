@@ -7,6 +7,13 @@ const { exec } = require('child_process');
 const util = require('util');
 const execPromise = util.promisify(exec);
 
+// ប្រើ ffmpeg-static បើមាន ដើម្បីធានាថាដើរលើ Render 100%
+let FFMPEG_BIN = 'ffmpeg';
+try {
+  const ffmpegStatic = require('ffmpeg-static');
+  if (ffmpegStatic) FFMPEG_BIN = `"${ffmpegStatic}"`;
+} catch (e) {}
+
 let MsEdgeTTS, OUTPUT_FORMAT;
 try {
   const edgeModule = require('msedge-tts');
@@ -21,7 +28,6 @@ if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 }
 router.use('/studio_files', express.static(UPLOAD_DIR));
-
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOAD_DIR),
@@ -70,8 +76,7 @@ router.post('/api/studio/separate', async (req, res) => {
     const bgmName = `bgm_${Date.now()}.mp3`;
     const bgmPath = path.join(UPLOAD_DIR, bgmName);
 
-    // កាត់បន្ថយសំឡេងនិយាយកណ្តាល ដើម្បីទុកភ្លេង BGM
-    const cmd = `ffmpeg -y -i "${inputPath}" -vn -af "pan=stereo|c0=c0-c1|c1=c1-c0,afftdn=nf=-25" -b:a 128k "${bgmPath}"`;
+    const cmd = `${FFMPEG_BIN} -y -i "${inputPath}" -vn -af "pan=stereo|c0=c0-c1|c1=c1-c0,afftdn=nf=-25" -b:a 128k "${bgmPath}"`;
     await execPromise(cmd);
 
     res.json({
@@ -90,18 +95,32 @@ router.post('/api/studio/transcribe-translate', async (req, res) => {
     const { filename, sourceLang = 'zh' } = req.body;
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return res.status(400).json({ error: 'មិនទាន់មាន GEMINI_API_KEY នៅក្នុង Render ទេ' });
+    if (!filename) return res.status(400).json({ error: 'សូម Upload វីដេអូជាមុនសិន' });
 
     const inputPath = path.join(UPLOAD_DIR, filename);
-    if (!fs.existsSync(inputPath)) return res.status(404).json({ error: 'រកមិនឃើញឯកសារវីដេអូទេ' });
+    if (!fs.existsSync(inputPath)) return res.status(404).json({ error: 'រកមិនឃើញឯកសារវីដេអូនៅលើ Server ទេ (សូម Upload ម្តងទៀត)' });
 
     // បំប្លែងជាសំឡេង mp3 ទំហំតូចដើម្បីផ្ញើទៅ Gemini លឿន
     const audioTmp = path.join(UPLOAD_DIR, `tmp_${Date.now()}.mp3`);
-    await execPromise(`ffmpeg -y -i "${inputPath}" -vn -ac 1 -ar 16000 -b:a 48k "${audioTmp}"`);
+    try {
+      await execPromise(`${FFMPEG_BIN} -y -i "${inputPath}" -vn -ac 1 -ar 16000 -b:a 48k "${audioTmp}"`);
+    } catch (ffErr) {
+      return res.status(500).json({ error: 'FFmpeg ទាញសំឡេងពីវីដេអូមិនបាន (វីដេអូអាចគ្មានសំឡេង): ' + ffErr.message });
+    }
+
+    const stats = fs.statSync(audioTmp);
+    if (stats.size < 500) {
+      fs.unlinkSync(audioTmp);
+      return res.status(400).json({ error: 'ឯកសារសំឡេងទទេ (វីដេអូគ្មានសំឡេង)' });
+    }
 
     const audioBase64 = fs.readFileSync(audioTmp).toString('base64');
     fs.unlinkSync(audioTmp);
 
-        const langHint = sourceLang === 'auto' ? 'គ្រប់ភាសាទាំងអស់ (ចិន អង់គ្លេស ថៃ កូរ៉េ វៀតណាម)' : `${sourceLang} (និងភាសាផ្សេងទៀតដែលឮក្នុងវីដេអូ)`;
+    const langHint = sourceLang === 'auto'
+      ? 'គ្រប់ភាសាទាំងអស់ (ចិន អង់គ្លេស ថៃ កូរ៉េ វៀតណាម)'
+      : `${sourceLang} (និងភាសាផ្សេងទៀតដែលឮក្នុងវីដេអូ)`;
+
     const prompt = `ស្តាប់សំឡេងនិយាយ ឬសំឡេងនិទានរឿងទាំងអស់ក្នុងឯកសារនេះ (${langHint}) ដោយយកចិត្តទុកដាក់បំផុត រួចបំបែកជាឃ្លាៗតាមពេលវេលាជាក់ស្តែង។
 សម្រាប់ឃ្លានីមួយៗ សូមផ្តល់៖
 1. start: ពេលចាប់ផ្តើមគិតជាវិនាទី (ឧទាហរណ៍ 1.2)
@@ -112,7 +131,6 @@ router.post('/api/studio/transcribe-translate', async (req, res) => {
 
 ត្រូវតែដកស្រង់គ្រប់ឃ្លាដែលមានមនុស្សនិយាយ ឬនិទាន ទោះសំឡេងតិចក៏ដោយ។ ឆ្លើយតបជា JSON Array សុទ្ធសាធតាមទម្រង់នេះប៉ុណ្ណោះ៖
 [{"start":0.5,"end":3.2,"original":"...","khmer":"...","gender":"female"}]`;
-    
 
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
@@ -126,18 +144,37 @@ router.post('/api/studio/transcribe-translate', async (req, res) => {
               { inline_data: { mime_type: 'audio/mp3', data: audioBase64 } }
             ]
           }],
-          generationConfig: { responseMimeType: 'application/json' }
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.2
+          }
         })
       }
     );
 
     const data = await response.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
-    const cues = JSON.parse(rawText);
+
+    // ពិនិត្យ Error ពិតប្រាកដពី Gemini API កុំឱ្យលាក់ទុកចេញ 0 Cues
+    if (!response.ok || data.error) {
+      const errMsg = data?.error?.message || `HTTP ${response.status}`;
+      console.error('Gemini API Error:', errMsg);
+      return res.status(500).json({ error: 'Gemini API Error: ' + errMsg });
+    }
+
+    let rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      const reason = data?.candidates?.[0]?.finishReason || 'NO_CANDIDATE';
+      return res.status(500).json({ error: `Gemini មិនបានបញ្ជូនអត្ថបទមកទេ (${reason})` });
+    }
+
+    // សម្អាត ```json ប្រសិនបើ Gemini ដាក់មកលើស
+    rawText = rawText.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+    const parsed = JSON.parse(rawText);
+    const cues = Array.isArray(parsed) ? parsed : (parsed.cues || []);
 
     res.json({ success: true, cues });
   } catch (err) {
-    console.error(err);
+    console.error('Transcribe error:', err);
     res.status(500).json({ error: 'Gemini បកប្រែមានបញ្ហា: ' + err.message });
   }
 });
@@ -161,8 +198,7 @@ async function synthesizeKhmerTTS(text, gender, outPath) {
       console.log('EdgeTTS fallback to Google TTS:', e.message);
     }
   }
-  // Google TTS Fallback
-  const url = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(text)}&tl=km&client=tw-ob`;
+  const url = `[https://translate.google.com/translate_tts?ie=UTF-8&q=$](https://translate.google.com/translate_tts?ie=UTF-8&q=$){encodeURIComponent(text)}&tl=km&client=tw-ob`;
   const resp = await fetch(url);
   const buf = Buffer.from(await resp.arrayBuffer());
   fs.writeFileSync(outPath, buf);
@@ -222,7 +258,6 @@ router.post('/api/studio/render', async (req, res) => {
     const videoPath = path.join(UPLOAD_DIR, videoFilename);
     if (!fs.existsSync(videoPath)) return res.status(404).json({ error: 'រកមិនឃើញវីដេអូដើមទេ' });
 
-    // បង្កើតឯកសារអក្សររត់ .ASS (គាំទ្រទាំងអក្សររត់ក្រោម និងចំណងជើងរឿងខាងលើ)
     const assName = `sub_${Date.now()}.ass`;
     const assPath = path.join(UPLOAD_DIR, assName);
 
@@ -253,15 +288,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     }
     fs.writeFileSync(assPath, assContent, 'utf8');
 
-    // រៀបចំ Video Filter (Scale 720x1280 + Color + Blur + Subtitles)
     let vfChain = `[0:v]scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,eq=brightness=${color.brightness}:contrast=${color.contrast}:saturation=${color.saturation}[v0];`;
 
     let lastV = 'v0';
     if (blur.enabled) {
-      const bx = Math.round((blur.x / 100) * 720);
-      const by = Math.round((blur.y / 100) * 1280);
-      const bw = Math.max(20, Math.round((blur.w / 100) * 720));
-      const bh = Math.max(20, Math.round((blur.h / 100) * 1280));
+      const bx = Math.round(((Number(blur.x) || 10) / 100) * 720);
+      const by = Math.round(((Number(blur.y) || 72) / 100) * 1280);
+      const bw = Math.max(20, Math.round(((Number(blur.w) || 80) / 100) * 720));
+      const bh = Math.max(20, Math.round(((Number(blur.h) || 12) / 100) * 1280));
       vfChain += `[${lastV}]split[vm][vb];[vb]crop=${bw}:${bh}:${bx}:${by},boxblur=18:5[blurred];[vm][blurred]overlay=${bx}:${by}[vblur];`;
       lastV = 'vblur';
     }
@@ -269,7 +303,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     const escapedAss = assPath.replace(/\\/g, '/').replace(/:/g, '\\:');
     vfChain += `[${lastV}]subtitles='${escapedAss}'[vout]`;
 
-    // រៀបចំ Audio Inputs & Mixing (BGM + រាល់ឃ្លាសំឡេង AI/មនុស្សពិត)
     let inputs = `-i "${videoPath}"`;
     let inputIdx = 1;
     let afChain = '';
@@ -281,7 +314,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
       mixLabels.push('[bgm]');
       inputIdx++;
     } else {
-      // បើមិនទាន់ Separate ទេ ប្រើសំឡេងដើមបន្ថយឱ្យតិច
       afChain += `[0:a]volume=0.12[orig];`;
       mixLabels.push('[orig]');
     }
@@ -304,7 +336,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     const outName = `export_${Date.now()}.mp4`;
     const outPath = path.join(UPLOAD_DIR, outName);
 
-    const ffmpegCmd = `ffmpeg -y ${inputs} -filter_complex "${vfChain};${afChain}" -map "[vout]" -map "[aout]" -c:v libx264 -preset ultrafast -crf 24 -c:a aac -b:a 128k "${outPath}"`;
+    const ffmpegCmd = `${FFMPEG_BIN} -y ${inputs} -filter_complex "${vfChain};${afChain}" -map "[vout]" -map "[aout]" -c:v libx264 -preset ultrafast -crf 24 -c:a aac -b:a 128k "${outPath}"`;
     await execPromise(ffmpegCmd);
 
     fs.unlinkSync(assPath);
@@ -320,3 +352,4 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 });
 
 module.exports = router;
+  
