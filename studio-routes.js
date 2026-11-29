@@ -113,12 +113,14 @@ router.post('/api/studio/transcribe-translate', async (req, res) => {
   "textBoxes": [{"x":5,"y":80,"w":90,"h":12,"label":"អក្សររត់ខាងក្រោម"}]
 }`;
 
-    let response;
-    let lastFetchErr;
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.8-flash'];
+    let data = null;
+    let lastErrMsg = '';
+
+    for (const modelName of models) {
       try {
-        response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${apiKey}`,
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -134,26 +136,21 @@ router.post('/api/studio/transcribe-translate', async (req, res) => {
             })
           }
         );
-        break;
-      } catch (fErr) {
-        lastFetchErr = fErr;
-        if (attempt < 2) await new Promise((r) => setTimeout(r, 1500));
+        const resJson = await response.json();
+        if (response.ok && !resJson.error) {
+          data = resJson;
+          break;
+        }
+        lastErrMsg = resJson?.error?.message || `HTTP ${response.status}`;
+      } catch (e) {
+        lastErrMsg = e.message;
       }
     }
 
-    if (!response) {
-      const detail = lastFetchErr?.cause?.message || lastFetchErr?.message || 'Network Error';
-      return res.status(500).json({ error: `ភ្ជាប់ទៅ Gemini មិនបាន (${detail}) - សូមចុចម្តងទៀត` });
+    if (!data) {
+      return res.status(500).json({ error: 'Gemini API រវល់គ្រប់ Model: ' + lastErrMsg });
     }
-
-    const data = await response.json();
-    if (!response.ok || data.error) {
-      return res.status(500).json({ error: 'Gemini API Error: ' + (data?.error?.message || response.status) });
-    }
-
-    let rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-    rawText = rawText.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
-    const parsed = JSON.parse(rawText);
+    
 
     const cues = Array.isArray(parsed) ? parsed : (parsed.cues || []);
     const textBoxes = Array.isArray(parsed.textBoxes) && parsed.textBoxes.length > 0
