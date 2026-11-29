@@ -1,0 +1,97 @@
+name: Build Khmer AI Translator APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Prepare Android SDK & Licenses
+        run: |
+          SDK_SRC=/usr/local/lib/android/sdk
+          SDK_DST=$HOME/android-sdk
+          mkdir -p "$SDK_DST"
+          cp -rn "$SDK_SRC"/* "$SDK_DST"/ 2>/dev/null || true
+          chmod -R u+rwx "$SDK_DST" 2>/dev/null || true
+
+          export ANDROID_HOME="$SDK_DST"
+          export ANDROID_SDK_ROOT="$SDK_DST"
+
+          SDKMANAGER=$(find "$SDK_DST" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
+          echo "Using sdkmanager: $SDKMANAGER"
+          if [ -n "$SDKMANAGER" ]; then
+            chmod +x "$SDKMANAGER"
+            (yes || true) | "$SDKMANAGER" --sdk_root="$SDK_DST" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_DST" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          else
+            echo "sdkmanager not found in $SDK_DST"
+            exit 1
+          fi
+
+      - name: Init Capacitor and build APK
+        run: |
+          SDK_DST=$HOME/android-sdk
+          export ANDROID_HOME="$SDK_DST"
+          export ANDROID_SDK_ROOT="$SDK_DST"
+
+          mkdir -p www
+          if [ -f index.html ]; then
+            cp index.html www/index.html
+          elif [ -f www/index.html ]; then
+            echo "Using existing www/index.html"
+          else
+            echo "<h1>TRANSLAT KHMER NEW PRO</h1>" > www/index.html
+          fi
+
+          if [ -f studio.html ]; then cp studio.html www/studio.html; fi
+          if [ -f khmer-video-edito.html ]; then cp khmer-video-edito.html www/khmer-video-edito.html; fi
+
+          if [ ! -f package.json ]; then
+            npm init -y
+          fi
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "Translat Khmer Pro" "com.vanna.khmertranslator" --web-dir www --force
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          echo "sdk.dir=$SDK_DST" > android/local.properties
+          npx cap copy android
+
+          cat << 'EOF' >> android/app/build.gradle
+
+configurations.all {
+    resolutionStrategy {
+        force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
+        force 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22'
+        force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'
+    }
+}
+EOF
+
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: khmer-ai-translator-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          
