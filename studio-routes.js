@@ -180,26 +180,22 @@ router.post('/api/studio/transcribe-translate', async (req, res) => {
 // ៤. បង្កើតសំឡេង AI ខ្មែរ (Sreymom ឬ Piseth) សម្រាប់ឃ្លានីមួយៗ
 async function synthesizeKhmerTTS(text, gender, outPath) {
   const voice = gender === 'male' ? 'km-KH-PisethNeural' : 'km-KH-SreymomNeural';
-  if (MsEdgeTTS) {
-    try {
-      const tts = new MsEdgeTTS();
-      await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-      const { audioStream } = tts.toStream(text);
-      await new Promise((resolve, reject) => {
-        const writeStream = fs.createWriteStream(outPath);
-        audioStream.pipe(writeStream);
-        writeStream.on('finish', resolve);
-        writeStream.on('error', reject);
-      });
-      return;
-    } catch (e) {
-      console.log('EdgeTTS fallback to Google TTS:', e.message);
-    }
+  const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
+
+  const tts = new MsEdgeTTS();
+  await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+
+  const tmpDir = path.dirname(outPath);
+  const { audioFilePath } = await tts.toFile(tmpDir, text, {
+    rate: '+5%',
+    pitch: '+0Hz'
+  });
+
+  if (audioFilePath && fs.existsSync(audioFilePath)) {
+    fs.renameSync(audioFilePath, outPath);
+  } else {
+    throw new Error('បង្កើតសំឡេងធម្មជាតិមិនបានសម្រេច');
   }
-  const url = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(text)}&tl=km&client=tw-ob`;
-  const resp = await fetch(url);
-  const buf = Buffer.from(await resp.arrayBuffer());
-  fs.writeFileSync(outPath, buf);
 }
 
 router.post('/api/studio/tts-cue', async (req, res) => {
