@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Khmer Video Dubber & OCR Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0914;
+    --panel: #141026;
+    --card: #1c1636;
+    --border: #2c2454;
+    --purple: #7c4dff;
+    --purple-light: #9e7bff;
+    --cyan: #00e5ff;
+    --text: #ffffff;
+    --muted: #988ec4;
+    --green: #00e676;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Kantumruy Pro', sans-serif; }
+  body { background: var(--bg); color: var(--text); padding: 12px; padding-bottom: 40px; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 10px 14px; margin-bottom: 12px; }
+  .logo-box { display: flex; align-items: center; gap: 10px; }
+  .logo-icon { width: 38px; height: 38px; border-radius: 12px; background: linear-gradient(135deg, #7c4dff, #536dfe); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .settings-btn { background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 8px 14px; border-radius: 20px; font-size: 13px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+  .box { background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 14px; margin-bottom: 12px; }
+  .box-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .box-title { color: var(--cyan); font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+  .pill { background: rgba(124, 77, 255, 0.2); border: 1px solid var(--purple); color: var(--purple-light); padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 700; }
+  .grid-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .step-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); transition: 0.2s; }
+  .step-card.active { border-color: var(--purple-light); color: #fff; background: rgba(124, 77, 255, 0.15); }
+  .step-card.done { border-color: var(--green); color: var(--green); }
+  .num { width: 24px; height: 24px; border-radius: 8px; background: #261f47; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; flex-shrink: 0; }
+  .step-card.active .num { background: var(--purple); }
+  .step-card.done .num { background: var(--green); color: #000; }
+  .preview-header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .live-badge { background: var(--purple); font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 8px; letter-spacing: 0.5px; }
+  .video-stage { position: relative; width: 100%; max-width: 310px; aspect-ratio: 9/16; margin: 0 auto; background: #000; border-radius: 16px; overflow: hidden; border: 2px solid var(--border); }
+  video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .story-banner { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); width: 92%; text-align: center; padding: 8px 10px; border-radius: 10px; font-size: 16px; font-weight: 700; color: #ffeb3b; background: rgba(11, 9, 20, 0.82); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.18); z-index: 10; pointer-events: none; }
+  .sub-banner { position: absolute; bottom: 45px; left: 50%; transform: translateX(-50%); width: 90%; text-align: center; padding: 7px 10px; border-radius: 8px; background: rgba(0,0,0,0.75); backdrop-filter: blur(6px); font-size: 14px; z-index: 10; pointer-events: none; }
+  .settings-drawer { display: none; background: var(--card); border: 1px solid var(--purple); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+  .settings-drawer.open { display: block; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+  input[type="text"], select, input[type="file"] { width: 100%; padding: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; color: #fff; font-size: 14px; }
+  .btn-main { width: 100%; padding: 13px; border: none; border-radius: 12px; background: linear-gradient(135deg, #7c4dff, #536dfe); color: #fff; font-size: 15px; font-weight: 700; margin-top: 12px; cursor: pointer; }
+  .btn-dl { width: 100%; padding: 13px; border-radius: 12px; background: var(--green); color: #000; font-size: 15px; font-weight: 700; margin-top: 10px; display: none; text-align: center; text-decoration: none; }
+  .prog-bg { background: var(--bg); height: 18px; border-radius: 10px; overflow: hidden; margin-top: 12px; border: 1px solid var(--border); position: relative; }
+  .prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #7c4dff, #00e5ff); transition: width 0.3s; }
+  .prog-txt { position: absolute; inset: 0; text-align: center; font-size: 11px; font-weight: 700; line-height: 16px; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="logo-box">
+      <div class="logo-icon">📹</div>
+      <div style="font-weight:700; font-size:15px;">Khmer Video AI</div>
+    </div>
+    <button class="settings-btn" onclick="document.getElementById('settingsDrawer').classList.toggle('open')">⚙️ ការកំណត់ (Settings)</button>
+  </div>
+
+  <!-- ផ្ទាំងការកំណត់ (បើក/បិទបាន) -->
+  <div id="settingsDrawer" class="settings-drawer open">
+    <div class="box-title">⚙️ កំណត់ចំណងជើងរឿង និងសំឡេងខ្មែរ</div>
+    <label>ចំណងជើងរឿង (បង្ហាញនៅខាងលើវីដេអូ)</label>
+    <input type="text" id="titleInput" value="រឿងនិទានអប់រំចិត្ត - ភាគទី ១" placeholder="វាយចំណងជើងរឿង...">
+    
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+      <div>
+        <label>ពណ៌អក្សរ</label>
+        <select id="colorInput">
+          <option value="#ffeb3b">លឿងភ្លឺ</option>
+          <option value="#ffffff">ស</option>
+          <option value="#00e5ff">ខៀវផ្ទៃមេឃ</option>
+        </select>
+      </div>
+      <div>
+        <label>សំឡេងខ្មែរ AI</label>
+        <select id="voiceInput">
+          <option value="km-KH-SreymomNeural">ស្រីមុំ (ស្រី)</option>
+          <option value="km-KH-PisethNeural">ពិសិដ្ឋ (ប្រុស)</option>
+          <option value="dual">ឆ្លាស់គ្នា ប្រុស & ស្រី</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- ទម្រង់ដំណើរការទាំង ៦ ជំហាន -->
+  <div class="box">
+    <div class="box-head">
+      <div class="box-title">● ទម្រង់ដំណើរការទាំង ៦ ជំហាន</div>
+      <div class="pill" id="stepCounter">ជំហានទី 1 / 6</div>
+    </div>
+    <div class="grid-steps">
+      <div class="step-card active" id="st1"><div class="num">1</div><div>ជ្រើសរើសវីដេអូ...</div></div>
+      <div class="step-card" id="st2"><div class="num">2</div><div>ចាប់អក្សរចិន...</div></div>
+      <div class="step-card" id="st3"><div class="num">3</div><div>បកប្រែខ្មែរ &...</div></div>
+      <div class="step-card" id="st4"><div class="num">4</div><div>បង្កើតសំឡេង...</div></div>
+      <div class="step-card" id="st5"><div class="num">5</div><div>ដំណើរការ 0...</div></div>
+      <div class="step-card" id="st6"><div class="num">6</div><div>បង្កើត MP4 ...</div></div>
+    </div>
+
+    <div class="prog-bg">
+      <div class="prog-fill" id="progFill"></div>
+      <div class="prog-txt" id="progTxt">0% - រង់ចាំការជ្រើសរើសវីដេអូ</div>
+    </div>
+  </div>
+
+  <!-- ផ្ទាំង LIVE PREVIEW -->
+  <div class="box">
+    <div class="preview-header">
+      <span class="live-badge">LIVE PREVIEW</span>
+      <span style="font-size:13px; font-weight:600;" id="previewStatus">មិនទាន់មានវីដេអូ (សូមជ្រើសរើសវីដេអូ)</span>
+    </div>
+
+    <div class="video-stage">
+      <div class="story-banner" id="storyBanner">រឿងនិទានអប់រំចិត្ត - ភាគទី ១</div>
+      <video id="vidPlayer" controls playsinline></video>
+      <div class="sub-banner">បកប្រែខ្មែរ & បិទបាំងអក្សរចិនស្វ័យប្រវត្តិ</div>
+    </div>
+
+    <label>ជ្រើសរើសវីដេអូ MP4 ពីទូរសព្ទ</label>
+    <input type="file" id="fileInput" accept="video/mp4,video/*">
+    
+    <button class="btn-main" id="runBtn">🚀 ចាប់ផ្តើមបកប្រែ & បញ្ចូលសំឡេង</button>
+    <a class="btn-dl" id="dlBtn" download="khmer-dubbed.mp4">⬇️ ទាញយកវីដេអូ MP4 ចូលទូរសព្ទ</a>
+  </div>
+  <script>
+  const fileInput = document.getElementById('fileInput');
+  const vidPlayer = document.getElementById('vidPlayer');
+  const titleInput = document.getElementById('titleInput');
+  const colorInput = document.getElementById('colorInput');
+  const storyBanner = document.getElementById('storyBanner');
+  const runBtn = document.getElementById('runBtn');
+  const dlBtn = document.getElementById('dlBtn');
+  const progFill = document.getElementById('progFill');
+  const progTxt = document.getElementById('progTxt');
+  const stepCounter = document.getElementById('stepCounter');
+
+  function syncBanner() {
+    const val = titleInput.value.trim();
+    storyBanner.textContent = val;
+    storyBanner.style.display = val ? 'block' : 'none';
+    storyBanner.style.color = colorInput.value;
+  }
+  titleInput.addEventListener('input', syncBanner);
+  colorInput.addEventListener('change', syncBanner);
+
+  function setStep(n) {
+    stepCounter.textContent = `ជំហានទី ${n} / 6`;
+    for (let i = 1; i <= 6; i++) {
+      const el = document.getElementById('st' + i);
+      el.classList.remove('active', 'done');
+      if (i < n) el.classList.add('done');
+      if (i === n) el.classList.add('active');
+    }
+  }
+
+  fileInput.addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    vidPlayer.src = URL.createObjectURL(f);
+    document.getElementById('previewStatus').textContent = f.name;
+    setStep(2);
+    progFill.style.width = '15%';
+    progTxt.textContent = '15% - បានជ្រើសរើសវីដេអូរួចរាល់';
+  });
+
+  runBtn.addEventListener('click', async () => {
+    const f = fileInput.files[0];
+    if (!f) return alert('សូមជ្រើសរើសវីដេអូ MP4 ជាមុនសិន!');
+    runBtn.disabled = true;
+    runBtn.textContent = '⏳ កំពុងដំណើរការ...';
+    dlBtn.style.display = 'none';
+
+    const fd = new FormData();
+    fd.append('video', f);
+    fd.append('title', titleInput.value);
+    fd.append('titleColor', colorInput.value);
+    fd.append('voice', document.getElementById('voiceInput').value);
+
+    try {
+      setStep(2);
+      progFill.style.width = '25%';
+      progTxt.textContent = '25% - កំពុងចាប់អក្សរចិនដោយ OCR...';
+
+      const res = await fetch('/api/video/process', { method: 'POST', body: fd });
+      if (!res.ok) throw new Error('Server កំពុងដំណើរការឡើងវិញ សូមរង់ចាំ ៣០ វិនាទី');
+      const data = await res.json();
+
+      if (data.jobId) {
+        const iv = setInterval(async () => {
+          const stRes = await fetch('/api/video/jobs/' + data.jobId);
+          const st = await stRes.json();
+          const p = st.progress || 50;
+          if (p >= 30 && p < 55) setStep(3);
+          if (p >= 55 && p < 80) setStep(4);
+          if (p >= 80 && p < 100) setStep(5);
+          progFill.style.width = p + '%';
+          progTxt.textContent = `${p}% - ${st.message || 'កំពុងបង្កើតវីដេអូខ្មែរ...'}`;
+
+          if (st.state === 'completed' && st.downloadUrl) {
+            clearInterval(iv);
+            for (let i = 1; i <= 6; i++) document.getElementById('st' + i).classList.add('done');
+            stepCounter.textContent = 'ជំហានទី 6 / 6';
+            progFill.style.width = '100%';
+            progTxt.textContent = '100% - រួចរាល់! ចុចទាញយកខាងក្រោម';
+            vidPlayer.src = st.downloadUrl;
+            dlBtn.href = st.downloadUrl;
+            dlBtn.style.display = 'block';
+            runBtn.disabled = false;
+            runBtn.textContent = '🔄 បកប្រែវីដេអូផ្សេងទៀត';
+          }
+        }, 2500);
+      }
+    } catch (err) {
+      alert(err.message);
+      runBtn.disabled = false;
+      runBtn.textContent = '🚀 ចាប់ផ្តើមបកប្រែ & បញ្ចូលសំឡេង';
+    }
+  });
+</script>
+</body>
+</html>
