@@ -152,10 +152,33 @@ router.post('/api/studio/transcribe-translate', async (req, res) => {
     }
     
 
-    const cues = Array.isArray(parsed) ? parsed : (parsed.cues || []);
-    const textBoxes = Array.isArray(parsed.textBoxes) && parsed.textBoxes.length > 0
-      ? parsed.textBoxes
-      : [{ x: 5, y: 78, w: 90, h: 14, label: 'អក្សររត់ក្រោម' }];
+    const rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+    const cleaned = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace < 0 || lastBrace <= firstBrace) {
+      throw new Error('Gemini មិនបានផ្ញើ JSON ត្រឹមត្រូវទេ: ' + cleaned.slice(0, 250));
+    }
+    const parsed = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+    const cues = (Array.isArray(parsed) ? parsed : (Array.isArray(parsed.cues) ? parsed.cues : []))
+      .map((c) => ({
+        start: Math.max(0, Number(c.start) || 0),
+        end: Math.max((Number(c.start) || 0) + 0.2, Number(c.end) || (Number(c.start) || 0) + 2),
+        original: String(c.original || ''),
+        khmer: String(c.khmer || ''),
+        gender: String(c.gender || 'female').toLowerCase() === 'male' ? 'male' : 'female'
+      }))
+      .filter((c) => c.khmer.trim())
+      .sort((a, b) => a.start - b.start);
+    const textBoxes = (Array.isArray(parsed.textBoxes) ? parsed.textBoxes : [])
+      .map((b) => ({
+        x: Math.max(0, Math.min(100, Number(b.x) || 0)),
+        y: Math.max(0, Math.min(100, Number(b.y) || 0)),
+        w: Math.max(1, Math.min(100, Number(b.w) || 1)),
+        h: Math.max(1, Math.min(100, Number(b.h) || 1)),
+        label: String(b.label || 'អក្សរបរទេស')
+      }))
+      .filter((b) => b.x + b.w <= 101 && b.y + b.h <= 101);
 
     res.json({ success: true, cues, textBoxes });
   } catch (err) {
@@ -167,19 +190,15 @@ router.post('/api/studio/transcribe-translate', async (req, res) => {
 // ៤. បង្កើតសំឡេង AI ខ្មែរធម្មជាតិ (Sreymom ឬ Piseth) 100%
 async function synthesizeKhmerTTS(text, gender, outPath) {
   const voice = gender === 'male' ? 'km-KH-PisethNeural' : 'km-KH-SreymomNeural';
-  const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
-
-  const tts = new MsEdgeTTS();
-  await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-
-  const tmpDir = path.dirname(outPath);
-  const { audioFilePath } = await tts.toFile(tmpDir, text, { rate: '+5%', pitch: '+0Hz' });
-
-  if (audioFilePath && fs.existsSync(audioFilePath)) {
-    fs.renameSync(audioFilePath, outPath);
-  } else {
-    throw new Error('បង្កើតសំឡេងធម្មជាតិមិនបានសម្រេច');
-  }
+  const { EdgeTTS } = require('node-edge-tts');
+  const tts = new EdgeTTS({
+    voice, lang: 'km-KH',
+    outputFormat: 'audio-24khz-48kbitrate-mono-mp3',
+    rate: '+5%', timeout: 20000
+  });
+  await tts.ttsPromise(String(text || '').trim(), outPath);
+  const stat = fs.statSync(outPath);
+  if (!stat.size) throw new Error('បង្កើតសំឡេងធម្មជាតិមិនបានសម្រេច');
 }
 
 router.post('/api/studio/tts-cue', async (req, res) => {
