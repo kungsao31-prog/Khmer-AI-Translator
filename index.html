@@ -65,6 +65,11 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
 .preview-placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:22px;color:#c8baff;font-weight:800;font-size:17px;pointer-events:none}
 .video-wrap:has(video[src]) .preview-placeholder{display:none}
 .video-wrap .subtitle{z-index:2;bottom:12%;font-size:18px}
+/* Title and subtitle-area mask preview */
+.video-title-overlay{position:absolute;z-index:3;top:4%;left:5%;right:5%;text-align:center;padding:7px 10px;border-radius:10px;background:linear-gradient(90deg,#07101de8,#24204de8);color:#fff;font-weight:900;font-size:clamp(15px,4vw,22px);text-shadow:0 2px 5px #000;pointer-events:none;overflow-wrap:anywhere}
+.chinese-mask-preview{position:absolute;z-index:1;left:5%;right:5%;bottom:8%;height:13%;border-radius:7px;background:rgba(10,14,20,.72);backdrop-filter:blur(9px);border:1px dashed #63f5df;pointer-events:none}
+.thumb-preview{display:block;width:min(100%,260px);margin:10px auto;border:1px solid #3caaa0;border-radius:12px}
+
 .time-row{color:#d1d3e7}
 .progress{background:#293344;border:1px solid #3b5360}
 .progress>i{background:linear-gradient(90deg,#36eacb,#44c9ff)}
@@ -121,7 +126,10 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
     </select></div>
     <div class="field"><label for="voiceGender">សំឡេងខ្មែរ</label><select id="voiceGender"><option value="female">សំឡេងស្រី</option><option value="male">សំឡេងប្រុស</option></select></div>
   </div>
+  <div class="field"><label for="storyTitle">ចំណងជើងរឿង (បង្ហាញខាងលើវីដេអូ)</label><input id="storyTitle" type="text" maxlength="90" placeholder="បញ្ចូលចំណងជើងរឿងជាភាសាខ្មែរ"></div>
+  <div class="field"><label><input id="maskPreviewToggle" type="checkbox" checked style="width:auto;margin-right:7px"> បង្ហាញផ្ទៃព្រិលបាំងតំបន់ Subtitle ចាស់ (Preview)</label><p class="note">នេះជាការបង្ហាញសាកល្បងប៉ុណ្ណោះ។ ការស្គេន OCR និងបាំងអក្សរចិនក្នុង MP4 ចុងក្រោយ ត្រូវការកែ Backend បន្ថែម។</p></div>
   <div class="video-wrap" id="originalWrap"><video id="originalVideo" controls playsinline></video><div class="preview-placeholder" id="previewPlaceholder">9:16 Video Preview<br>ជ្រើសរើសវីដេអូ ដើម្បីមើល Preview</div><div class="subtitle" id="subtitlePreview"></div></div>
+  <div class="field"><button class="btn alt" id="makeThumbnail" type="button">🖼️ បង្កើត Thumbnail ពីរូបភាពវីដេអូ</button><canvas id="thumbnailCanvas" class="hidden"></canvas><img id="thumbnailPreview" class="thumb-preview hidden" alt="Thumbnail preview"><button class="btn alt hidden" id="downloadThumbnail" type="button">⬇ ទាញយក Thumbnail JPG</button></div>
   <div class="time-row"><span id="currentTime">00:00</span><span id="videoDuration">--:--</span></div>
   <div class="field"><label for="scanProgress">ភាគរយដំណើរការបកប្រែវីដេអូ</label><div class="progress" id="progressTrack"><i id="progressBar"></i></div><div class="time-row"><span id="progressLabel">ត្រៀមរួចរាល់</span><strong id="progressPercent">0%</strong><span id="elapsedTime">00:00</span></div></div>
   <button class="btn video-action" id="translateVideo">🎬 បកប្រែវីដេអូជាភាសាខ្មែរ</button>
@@ -379,6 +387,24 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
     }catch(e){stopEstimate();setStatus("videoStatus","មានបញ្ហា៖ "+e.message,"error");setStatus("dubStatus","ដំណើរការមិនបាន៖ "+e.message,"error");setProgress(0,"បរាជ័យ · សូមសាកល្បងម្ដងទៀត",false)}
     finally{stopEstimate();stopTimer();isVideoProcessing=false;$("translateVideo").disabled=false}
   }
+  // Live title/mask preview and local thumbnail generator
+  const titleInput=$("storyTitle"),titleOverlay=document.createElement("div");
+  titleOverlay.className="video-title-overlay";titleOverlay.id="videoTitleOverlay";
+  $("originalWrap").appendChild(titleOverlay);
+  titleInput.addEventListener("input",()=>{titleOverlay.textContent=titleInput.value.trim();titleOverlay.style.display=titleInput.value.trim()?"block":"none"});
+  titleOverlay.style.display="none";
+  $("maskPreviewToggle").addEventListener("change",e=>{let mask=$("chineseMaskPreview");if(!mask){mask=document.createElement("div");mask.id="chineseMaskPreview";mask.className="chinese-mask-preview";$("originalWrap").appendChild(mask)}mask.style.display=e.target.checked?"block":"none"});
+  $("maskPreviewToggle").dispatchEvent(new Event("change"));
+  $("makeThumbnail").addEventListener("click",()=>{
+    const video=$("originalVideo");
+    if(!video.src||!video.videoWidth){setStatus("videoStatus","សូមជ្រើសរើសវីដេអូ ហើយរង់ចាំឱ្យវាផ្ទុករួចសិន។","error");return}
+    const canvas=$("thumbnailCanvas"),ctx=canvas.getContext("2d");
+    const ratio=video.videoWidth/video.videoHeight;canvas.width=720;canvas.height=Math.round(720/ratio);
+    ctx.drawImage(video,0,0,canvas.width,canvas.height);
+    const title=titleInput.value.trim();
+    if(title){const h=Math.max(70,canvas.height*.16);ctx.fillStyle="rgba(8,12,30,.78)";ctx.fillRect(0,0,canvas.width,h);ctx.fillStyle="#fff";ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="bold 38px sans-serif";ctx.fillText(title.slice(0,42),canvas.width/2,h/2,canvas.width-35)}
+    canvas.toBlob(blob=>{if(!blob){setStatus("videoStatus","បង្កើត Thumbnail មិនបាន។","error");return}const img=$("thumbnailPreview");if(img.dataset.url)URL.revokeObjectURL(img.dataset.url);img.dataset.url=URL.createObjectURL(blob);img.src=img.dataset.url;img.classList.remove("hidden");$("downloadThumbnail").classList.remove("hidden");$("downloadThumbnail").onclick=()=>downloadBlob(blob,"Khmer-AI-Thumbnail.jpg");setStatus("videoStatus","បង្កើត Thumbnail រួចរាល់។ អាចទាញយក JPG បាន។","good")}, "image/jpeg",.9);
+  });
   $("translateVideo").addEventListener("click",()=>processVideo($("videoFile").files[0]));
   function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
   $("downloadSrt").addEventListener("click",async()=>{if(!segments.length)return;const content=segments.map((s,i)=>(i+1)+"\n"+srtTime(s.start)+" --> "+srtTime(s.end)+"\n"+s.translation).join("\n\n")+"\n";const blob=new Blob(["\uFEFF"+content],{type:"text/plain;charset=utf-8"});downloadBlob(blob,"Khmer-Subtitles.srt");await saveLibraryFile("Khmer-Subtitles.srt",blob,"SRT")});
