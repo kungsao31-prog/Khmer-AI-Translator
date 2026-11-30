@@ -68,6 +68,39 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
+      - name: Apply Khmer AI Translator Pro launcher logo
+        run: |
+          mkdir -p android/app/src/main/res/drawable
+          cat > android/app/src/main/res/drawable/khmer_ai_launcher.xml <<'XML'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path android:fillColor="#071B63" android:pathData="M0,0h108v108h-108z"/>
+              <path android:fillColor="#087BFF" android:pathData="M8,8h92v92h-92z"/>
+              <path android:fillColor="#FFFFFF" android:pathData="M18,26c0,-7 6,-13 13,-13h46c7,0 13,6 13,13v33c0,7 -6,13 -13,13h-46c-7,0 -13,-6 -13,-13z"/>
+              <path android:fillColor="#0B64D8" android:pathData="M28,25h21v34h-21z"/>
+              <path android:fillColor="#E53935" android:pathData="M59,25h21v34h-21z"/>
+              <path android:fillColor="#FFFFFF" android:pathData="M49,31l12,11 -12,11z"/>
+              <path android:fillColor="#00D9D0" android:pathData="M29,78h50v6h-50z M29,89h35v5h-35z"/>
+              <path android:fillColor="#FFC928" android:pathData="M79,77l6,6 -6,6 -6,-6z"/>
+          </vector>
+          XML
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          s = re.sub(r'android:label="[^"]+"', 'android:label="Khmer AI Translator Pro"', s, count=1)
+          if 'android:icon=' in s:
+              s = re.sub(r'android:icon="[^"]+"', 'android:icon="@drawable/khmer_ai_launcher"', s, count=1)
+          else:
+              s = s.replace('<application', '<application android:icon="@drawable/khmer_ai_launcher"', 1)
+          p.write_text(s)
+          print("Launcher logo and app label configured")
+          PY
+
       - name: Allow HTTP access only for local Android loopback server
         run: |
           mkdir -p android/app/src/main/res/xml
