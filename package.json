@@ -1,6 +1,6 @@
 {
   "name": "khmer-ai-translator-pro",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Khmer AI Translator Pro web frontend and Android build",
   "scripts": {
