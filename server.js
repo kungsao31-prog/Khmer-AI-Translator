@@ -296,11 +296,14 @@ async function analyzeVideoWithFallback(filePath, originalName, onProgress) {
     "Identify the speaker gender ('male' or 'female') for each segment based on voice and visual context.",
     "Return ONLY valid JSON with this exact structure (no markdown, no extra commentary):",
     "{",
-    '  "videoTitle": "ចំណងជើងរឿងខ្លីជាភាសាខ្មែរ (ឬទុកទទេបើមិនចាំបាច់)",',
+    '  "videoTitle": "ចំណងជើងរឿងខ្លីជាភាសាខ្មែរដែល AI បង្កើតតាមសាច់រឿង",',
     '  "sourceLanguage": "zh",',
     '  "segments": [',
     '    { "start": 0.5, "end": 3.2, "speaker": "male", "text": "ប្រយោគបកប្រែជាភាសាខ្មែរ" }',
-    "  ]",
+    '  ],',
+    '  "onScreenText": [',
+    '    { "start": 0.5, "end": 4.0, "x": 0.1, "y": 0.2, "width": 0.3, "height": 0.08, "text": "អត្ថបទខ្មែរជំនួសអក្សរចិន" }',
+    '  ]',
     "}",
     "Rules:",
     "- start and end must be accurate timestamps in seconds (numbers) matching when the character speaks.",
@@ -362,6 +365,15 @@ async function analyzeVideoWithFallback(filePath, originalName, onProgress) {
           provider: model,
           videoTitle: String(parsed.videoTitle || "").trim(),
           sourceLanguage: String(parsed.sourceLanguage || "auto").trim(),
+          onScreenText: (Array.isArray(parsed.onScreenText) ? parsed.onScreenText : []).map((item) => ({
+            start: Math.max(0, Number(item.start) || 0),
+            end: Math.max(0.2, Number(item.end) || 4),
+            x: Math.max(0, Math.min(0.98, Number(item.x) || 0)),
+            y: Math.max(0, Math.min(0.98, Number(item.y) || 0)),
+            width: Math.max(0.02, Math.min(1, Number(item.width) || 0.2)),
+            height: Math.max(0.02, Math.min(1, Number(item.height) || 0.06)),
+            text: String(item.text || "").trim()
+          })).filter((item) => item.text).slice(0, 20),
           segments
         };
       } catch (err) {
@@ -513,7 +525,7 @@ async function mixAudioBatch(batchItems, batchOutPath) {
 }
 
 async function createDubbedVideo(options) {
-  const { inputPath, outputPath, segments, voice = "auto", workDir, duration, onProgress } = options;
+  const { inputPath, outputPath, segments, voice = "auto", workDir, duration, onProgress, videoTitle = "", onScreenText = [] } = options;
   if (!Array.isArray(segments) || !segments.length) throw new Error("មិនមានប្រយោគសម្រាប់បង្កើតសំឡេងទេ");
   await fs.promises.mkdir(workDir, { recursive: true });
   const audioFiles = [];
@@ -580,41 +592,34 @@ async function createDubbedVideo(options) {
     await runFfmpeg(finalAudioArgs, 3 * 60 * 1000);
 
     if (onProgress) onProgress(85, "កំពុងភ្ជាប់សំឡេងខ្មែរចូលវីដេអូ...");
-    const copyMuxArgs = [
-      "-y",
-      "-i", inputPath,
-      "-i", mixedAudioPath,
-      "-map", "0:v:0",
-      "-map", "1:a:0",
-      "-c:v", "copy",
-      "-c:a", "copy",
-      "-t", durStr,
-      "-movflags", "+faststart",
-      outputPath
-    ];
-
-    try {
-      await runFfmpeg(copyMuxArgs, 3 * 60 * 1000);
-    } catch (_) {
-      const fallbackArgs = [
-        "-y",
-        "-threads", "1",
-        "-i", inputPath,
-        "-i", mixedAudioPath,
-        "-map", "0:v:0",
-        "-map", "1:a:0",
-        "-c:v", "libx264",
-        "-preset", "ultrafast",
-        "-crf", "26",
-        "-pix_fmt", "yuv420p",
-        "-threads", "1",
-        "-c:a", "copy",
-        "-t", durStr,
-        "-movflags", "+faststart",
-        outputPath
-      ];
-      await runFfmpeg(fallbackArgs, 10 * 60 * 1000);
+    // OCR replacement: AI returns normalized boxes (0..1). Delogo softly removes
+    // the original Chinese caption, then drawtext writes its Khmer translation.
+    const videoFilters = [];
+    const fontFile = "/usr/share/fonts/truetype/noto/NotoSansKhmer-Regular.ttf";
+    const safeTitle = String(videoTitle || "").trim().slice(0, 100);
+    const escapeFilterPath = (value) => String(value).replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
+    if (safeTitle) {
+      const titleFile = path.join(workDir, "khmer-video-title.txt");
+      await fs.promises.writeFile(titleFile, safeTitle, "utf8");
+      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(titleFile)}:fontcolor=white:fontsize=h/22:borderw=2:bordercolor=black:box=1:boxcolor=black@0.55:boxborderw=12:x=(w-text_w)/2:y=h*0.035:enable='lt(t,6)'`);
     }
+    for (let i = 0; i < Math.min(20, onScreenText.length); i++) {
+      const item = onScreenText[i];
+      const x = Math.round(Math.max(0, Math.min(0.98, item.x)) * 10000) / 10000;
+      const y = Math.round(Math.max(0, Math.min(0.98, item.y)) * 10000) / 10000;
+      const bw = Math.max(0.02, Math.min(1 - x, item.width));
+      const bh = Math.max(0.02, Math.min(1 - y, item.height));
+      const px = `w*${x}`, py = `h*${y}`, pw = `w*${bw}`, ph = `h*${bh}`;
+      const start = Math.max(0, Number(item.start) || 0), end = Math.max(start + 0.2, Number(item.end) || start + 4);
+      const textFile = path.join(workDir, `khmer-screen-text-${i}.txt`);
+      await fs.promises.writeFile(textFile, String(item.text).slice(0, 240), "utf8");
+      videoFilters.push(`delogo=x='${px}':y='${py}':w='${pw}':h='${ph}':show=0:enable='between(t,${start},${end})'`);
+      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:fontcolor=white:fontsize=h/30:borderw=2:bordercolor=black:box=1:boxcolor=black@0.65:boxborderw=5:x='${px}':y='${py}':enable='between(t,${start},${end})'`);
+    }
+    const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
+    if (videoFilters.length) muxArgs.push("-vf", videoFilters.join(","));
+    muxArgs.push("-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-pix_fmt", "yuv420p", "-threads", "1", "-c:a", "copy", "-t", durStr, "-movflags", "+faststart", outputPath);
+    await runFfmpeg(muxArgs, 15 * 60 * 1000);
 
     const outStat = await fs.promises.stat(outputPath);
     if (!outStat.size) throw new Error("វីដេអូ MP4 ដែលបានបង្កើតមានទំហំសូន្យ");
@@ -701,6 +706,8 @@ async function processChunkPipeline(job, chunkPaths) {
         inputPath: chunkPath,
         outputPath: partOut,
         segments: analysis.segments,
+        videoTitle: i === 0 ? analysis.videoTitle : "",
+        onScreenText: analysis.onScreenText || [],
         voice: job.voice,
         workDir: partWork,
         onProgress: (subPct) => {
