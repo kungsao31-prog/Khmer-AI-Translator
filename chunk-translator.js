@@ -43,10 +43,18 @@ function shiftSrtTimestamps(srtText, offsetSeconds, startIndex) {
 }
 
 async function callGeminiDirect(apiKey, prompt, audioBase64) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const cleanKey = (apiKey || '').trim();
+  const isBearer = cleanKey.startsWith('AQ.') || cleanKey.startsWith('ya29.');
+  const url = isBearer
+    ? 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
+    : `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`;
+
+  const headers = { 'Content-Type': 'application/json' };
+  if (isBearer) headers['Authorization'] = `Bearer ${cleanKey}`;
+
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({
       contents: [{
         parts: [
@@ -63,15 +71,15 @@ async function callGeminiDirect(apiKey, prompt, audioBase64) {
   return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
 }
 
-async function processLongVideoInBackground(jobId, inputVideo, apiKey) {
-  const jobDir = path.join('uploads', jobId);
+async function processLongVideoInBackground(taskId, inputVideo, apiKey) {
+  const jobDir = path.join('uploads', taskId);
   fs.mkdirSync(jobDir, { recursive: true });
   const chunkPattern = path.join(jobDir, 'chunk_%03d.mp3');
   const CHUNK_SECONDS = 180;
 
   try {
-    jobs[jobId].status = 'កំពុងបំបែកសំឡេងជាកង់តូចៗ...';
-    jobs[jobId].progress = 20;
+    jobs[taskId].status = 'កំពុងបំបែកសំឡេងជាកង់តូចៗ...';
+    jobs[taskId].progress = 20;
 
     await execPromise(`ffmpeg -threads 1 -i "${inputVideo}" -vn -ac 1 -ar 16000 -b:a 24k -f segment -segment_time ${CHUNK_SECONDS} "${chunkPattern}"`);
 
@@ -82,8 +90,8 @@ async function processLongVideoInBackground(jobId, inputVideo, apiKey) {
     let cueIndex = 1;
 
     for (let i = 0; i < chunkFiles.length; i++) {
-      jobs[jobId].status = `កំពុងបកប្រែកង់ទី ${i + 1} / ${chunkFiles.length}...`;
-      jobs[jobId].progress = Math.round(25 + ((i / chunkFiles.length) * 70));
+      jobs[taskId].status = `កំពុងបកប្រែកង់ទី ${i + 1} / ${chunkFiles.length}...`;
+      jobs[taskId].progress = Math.round(25 + ((i / chunkFiles.length) * 70));
 
       const chunkPath = path.join(jobDir, chunkFiles[i]);
       const audioBase64 = fs.readFileSync(chunkPath).toString('base64');
@@ -104,37 +112,37 @@ async function processLongVideoInBackground(jobId, inputVideo, apiKey) {
     }
 
     fs.rmSync(jobDir, { recursive: true, force: true });
-    jobs[jobId].status = 'រួចរាល់ ១០០%!';
-    jobs[jobId].progress = 100;
-    jobs[jobId].done = true;
-    jobs[jobId].srt = finalSrt;
+    jobs[taskId].status = 'រួចរាល់ ១០០%!';
+    jobs[taskId].progress = 100;
+    jobs[taskId].done = true;
+    jobs[taskId].srt = finalSrt;
 
-    setTimeout(() => { delete jobs[jobId]; }, 600000);
+    setTimeout(() => { delete jobs[taskId]; }, 600000);
 
   } catch (err) {
     if (fs.existsSync(jobDir)) fs.rmSync(jobDir, { recursive: true, force: true });
     if (fs.existsSync(inputVideo)) fs.unlinkSync(inputVideo);
-    jobs[jobId].error = 'មានបញ្ហា៖ ' + err.message;
-    jobs[jobId].done = true;
+    jobs[taskId].error = 'មានបញ្ហា៖ ' + err.message;
+    jobs[taskId].done = true;
   }
 }
 
-router.post('/api/translate-long', upload.single('video'), (req, res) => {
+router.post('/chunk-api/start', upload.single('video'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'សូមជ្រើសរើសវីដេអូ!' });
   const apiKey = req.body.apiKey || process.env.GEMINI_API_KEY;
   if (!apiKey) return res.status(400).json({ error: 'ខ្វះ Gemini API Key!' });
 
-  const jobId = `job_${Date.now()}`;
-  jobs[jobId] = { progress: 15, status: 'កំពុងចាប់ផ្តើម...', done: false, srt: '', error: null };
-  processLongVideoInBackground(jobId, req.file.path, apiKey);
-  res.json({ success: true, jobId });
+  const taskId = `task_${Date.now()}`;
+  jobs[taskId] = { progress: 15, status: 'កំពុងចាប់ផ្តើម...', done: false, srt: '', error: null };
+  processLongVideoInBackground(taskId, req.file.path, apiKey);
+  res.json({ success: true, taskId });
 });
 
-router.get('/api/translate-status/:jobId', (req, res) => {
-  const job = jobs[req.params.jobId];
+router.get('/chunk-api/check/:taskId', (req, res) => {
+  const job = jobs[req.params.taskId];
   if (!job) return res.status(404).json({ error: 'រកមិនឃើញការងារនេះទេ!' });
   res.json(job);
 });
 
 module.exports = router;
-                                         
+  
