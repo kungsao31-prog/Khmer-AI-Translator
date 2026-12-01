@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>បកប្រែវីដេអូវែង Pro (យក SRT)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; font-family: 'Kantumruy Pro', sans-serif; }
+    body {
+      margin: 0; padding: 16px;
+      background: #0f172a; color: #f8fafc;
+      display: flex; justify-content: center;
+    }
+    .container {
+      width: 100%; max-width: 480px;
+      background: #1e293b; padding: 20px;
+      border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+    }
+    h2 { margin: 0 0 8px; color: #38bdf8; font-size: 20px; text-align: center; }
+    p.desc { margin: 0 0 18px; color: #94a3b8; font-size: 13px; text-align: center; }
+    label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 14px; color: #e2e8f0; }
+    input[type="text"], input[type="file"], textarea {
+      width: 100%; padding: 12px; margin-bottom: 14px;
+      background: #0f172a; border: 1px solid #334155;
+      border-radius: 10px; color: #fff; font-size: 14px;
+    }
+    button {
+      width: 100%; padding: 14px; border: none; border-radius: 12px;
+      font-size: 16px; font-weight: 700; cursor: pointer;
+      transition: 0.2s; margin-bottom: 10px;
+    }
+    .btn-start { background: linear-gradient(135deg, #0284c7, #2563eb); color: white; }
+    .btn-start:disabled { background: #475569; cursor: not-allowed; }
+    .btn-download { background: #10b981; color: white; display: none; }
+    .btn-copy { background: #6366f1; color: white; display: none; }
+    .progress-box {
+      display: none; background: #0f172a; padding: 14px;
+      border-radius: 12px; margin: 14px 0; border: 1px solid #334155;
+    }
+    .bar-bg { width: 100%; height: 14px; background: #334155; border-radius: 8px; overflow: hidden; margin-top: 8px; }
+    .bar-fill { height: 100%; width: 0%; background: #38bdf8; transition: width 0.4s; }
+    .status-text { font-size: 13px; color: #38bdf8; font-weight: 600; }
+    .error-text { color: #f87171; font-size: 13px; margin-top: 8px; display: none; }
+    textarea { height: 200px; display: none; font-size: 13px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>🎬 បកប្រែវីដេអូវែង (មិនគាំង)</h2>
+    <p class="desc">កាត់សំឡេងម្តង ៣ នាទីដោយស្វ័យប្រវត្តិ និងផលិតឯកសារ .SRT</p>
+
+    <label>១. Gemini API Key (រក្សាទុកស្វ័យប្រវត្តិ)</label>
+    <input type="text" id="apiKey" placeholder="បិទភ្ជាប់ API Key នៅទីនេះ...">
+
+    <label>២. ជ្រើសរើសវីដេអូវែង (MP4 / MKV)</label>
+    <input type="file" id="videoFile" accept="video/*">
+
+    <button id="startBtn" class="btn-start" onclick="startTranslate()">🚀 ចាប់ផ្តើមបកប្រែវីដេអូវែង</button>
+
+    <div class="progress-box" id="progressBox">
+      <div class="status-text" id="statusText">កំពុងរៀបចំ... 0%</div>
+      <div class="bar-bg"><div class="bar-fill" id="barFill"></div></div>
+      <div class="error-text" id="errorText"></div>
+    </div>
+
+    <textarea id="srtOutput" readonly></textarea>
+    <button id="downloadBtn" class="btn-download" onclick="downloadSrt()">⬇️ ទាញយកឯកសារ .SRT</button>
+    <button id="copyBtn" class="btn-copy" onclick="copySrt()">📋 ចម្លងអក្សរ SRT ទាំងអស់</button>
+  </div>
+
+  <script>
+    const apiKeyInput = document.getElementById('apiKey');
+    apiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
+    apiKeyInput.addEventListener('input', () => {
+      localStorage.setItem('gemini_api_key', apiKeyInput.value.trim());
+    });
+
+    let pollTimer = null;
+
+    async function startTranslate() {
+      const file = document.getElementById('videoFile').files[0];
+      const apiKey = apiKeyInput.value.trim();
+
+      if (!file) return alert('សូមជ្រើសរើសវីដេអូជាមុនសិនបង!');
+      if (!apiKey) return alert('សូមដាក់ Gemini API Key ជាមុនសិនបង!');
+
+      const startBtn = document.getElementById('startBtn');
+      const progressBox = document.getElementById('progressBox');
+      const statusText = document.getElementById('statusText');
+      const barFill = document.getElementById('barFill');
+      const errorText = document.getElementById('errorText');
+
+      startBtn.disabled = true;
+      progressBox.style.display = 'block';
+      errorText.style.display = 'none';
+      document.getElementById('srtOutput').style.display = 'none';
+      document.getElementById('downloadBtn').style.display = 'none';
+      document.getElementById('copyBtn').style.display = 'none';
+
+      statusText.innerText = 'កំពុងបញ្ជូនវីដេអូទៅ Server...';
+      barFill.style.width = '5%';
+
+      const formData = new FormData();
+      formData.append('video', file);
+      formData.append('apiKey', apiKey);
+
+      try {
+        const res = await fetch('/api/translate-long', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        if (!data.success) throw new Error(data.error || 'បញ្ជូនមិនបានសម្រេច');
+
+        pollTimer = setInterval(() => checkStatus(data.jobId), 3000);
+      } catch (err) {
+        errorText.innerText = '❌ ' + err.message;
+        errorText.style.display = 'block';
+        startBtn.disabled = false;
+      }
+    }
+
+    async function checkStatus(jobId) {
+      try {
+        const res = await fetch(`/api/translate-status/${jobId}`);
+        const job = await res.json();
+
+        document.getElementById('barFill').style.width = (job.progress || 0) + '%';
+        document.getElementById('statusText').innerText = `${job.status} (${job.progress || 0}%)`;
+
+        if (job.done) {
+          clearInterval(pollTimer);
+          document.getElementById('startBtn').disabled = false;
+
+          if (job.error) {
+            const errorText = document.getElementById('errorText');
+            errorText.innerText = '❌ ' + job.error;
+            errorText.style.display = 'block';
+          } else {
+            const srtBox = document.getElementById('srtOutput');
+            srtBox.value = job.srt;
+            srtBox.style.display = 'block';
+            document.getElementById('downloadBtn').style.display = 'block';
+            document.getElementById('copyBtn').style.display = 'block';
+          }
+        }
+      } catch (e) {
+        // បន្តសួរម្តងទៀតបើអ៊ីនធឺណិតរអាក់រអួលមួយភ្លែត
+      }
+    }
+
+    function downloadSrt() {
+      const srtContent = document.getElementById('srtOutput').value;
+      const blob = new Blob([srtContent], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `khmer_long_${Date.now()}.srt`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function copySrt() {
+      const srtBox = document.getElementById('srtOutput');
+      srtBox.select();
+      document.execCommand('copy');
+      alert('បានចម្លងអក្សរ SRT រួចរាល់!');
+    }
+  </script>
+</body>
+</html>
