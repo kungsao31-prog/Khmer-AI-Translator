@@ -44,17 +44,11 @@ function shiftSrtTimestamps(srtText, offsetSeconds, startIndex) {
 
 async function callGeminiDirect(apiKey, prompt, audioBase64) {
   const cleanKey = (apiKey || '').trim();
-  const isBearer = cleanKey.startsWith('AQ.') || cleanKey.startsWith('ya29.');
-  const url = isBearer
-    ? 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
-    : `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`;
-
-  const headers = { 'Content-Type': 'application/json' };
-  if (isBearer) headers['Authorization'] = `Bearer ${cleanKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`;
 
   const res = await fetch(url, {
     method: 'POST',
-    headers,
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents: [{
         parts: [
@@ -145,4 +139,4 @@ router.get('/chunk-api/check/:taskId', (req, res) => {
 });
 
 module.exports = router;
-  
+        
