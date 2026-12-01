@@ -1053,6 +1053,8 @@ app.get("/api/*", (req, res) => {
   }
   return res.status(404).json({ ok: false, error: `រកមិនឃើញតំណភ្ជាប់ API (${req.path})` });
 });
+app.use(require('./chunk-translator'));
+
         app.get("*", (req, res) => {
   if (req.path.startsWith("/api/")) {
     return res.status(404).json({ ok: false, error: "រកមិនឃើញតំណភ្ជាប់ API នេះទេ" });
