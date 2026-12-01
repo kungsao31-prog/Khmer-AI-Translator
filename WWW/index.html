@@ -443,35 +443,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
 })();
 </script>
 
-<script>
-/* Keep the existing video-job compatibility route without requiring a nonexistent login API. */
-(function(){
-  const originalFetch=window.fetch.bind(window);
-  window.fetch=function(input,init){
-    const url=typeof input==="string"?input:(input&&input.url)||"";
-    init=init||{};
-    if(url.includes("/api/video/jobs") && String(init.method||"GET").toUpperCase()==="POST"){
-      const nextUrl=url.replace("/api/video/jobs","/api/video/translate-and-dub");
-      return originalFetch(nextUrl,{...init});
-    }
-    return originalFetch(input,init);
-  };
-  const OriginalXHR=window.XMLHttpRequest;
-  function CompatibleXHR(){
-    const xhr=new OriginalXHR();
-    const open=xhr.open;
-    xhr.open=function(method,url,...rest){
-      let nextUrl=String(url);
-      if(nextUrl.includes("/api/video/jobs") && String(method).toUpperCase()==="POST"){
-        nextUrl=nextUrl.replace("/api/video/jobs","/api/video/translate-and-dub");
-      }
-      return open.call(xhr,method,nextUrl,...rest);
-    };
-    return xhr;
-  }
-  window.XMLHttpRequest=CompatibleXHR;
-})();
-</script>
+
 
 </body>
 </html>
