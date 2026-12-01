@@ -3,7 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>បកប្រែវីដេអូវែង Pro (យក SRT)</title>
+  <title>បកប្រែវីដេអូវែង Pro</title>
+  <meta name="theme-color" content="#0284c7">
+  <link id="pwa-manifest" rel="manifest">
+  <link id="app-icon" rel="icon">
+  <link id="apple-icon" rel="apple-touch-icon">
   <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;600;700&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; font-family: 'Kantumruy Pro', sans-serif; }
@@ -70,6 +74,40 @@
   </div>
 
   <script>
+    // បង្កើត Logo ពណ៌ខៀវស្អាតដោយស្វ័យប្រវត្តិក្នុងឯកសារតែមួយ
+    (function setupLogo() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath();
+      ctx.roundRect(0, 0, 512, 512, 110);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 120px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('SRT', 256, 220);
+      ctx.font = 'bold 64px sans-serif';
+      ctx.fillText('PRO', 256, 330);
+
+      const iconUrl = c.toDataURL('image/png');
+      document.getElementById('app-icon').href = iconUrl;
+      document.getElementById('apple-icon').href = iconUrl;
+
+      const manifest = {
+        name: "បកប្រែវីដេអូវែង Pro",
+        short_name: "បកប្រែវែង",
+        start_url: window.location.href,
+        display: "standalone",
+        background_color: "#0f172a",
+        theme_color: "#0284c7",
+        icons: [{ src: iconUrl, sizes: "512x512", type: "image/png" }]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+      document.getElementById('pwa-manifest').href = URL.createObjectURL(blob);
+    })();
+
     const apiKeyInput = document.getElementById('apiKey');
     apiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
     apiKeyInput.addEventListener('input', () => {
@@ -108,9 +146,7 @@
       try {
         const res = await fetch('/api/translate-long', { method: 'POST', body: formData });
         const data = await res.json();
-
         if (!data.success) throw new Error(data.error || 'បញ្ជូនមិនបានសម្រេច');
-
         pollTimer = setInterval(() => checkStatus(data.jobId), 3000);
       } catch (err) {
         errorText.innerText = '❌ ' + err.message;
@@ -123,14 +159,12 @@
       try {
         const res = await fetch(`/api/translate-status/${jobId}`);
         const job = await res.json();
-
         document.getElementById('barFill').style.width = (job.progress || 0) + '%';
         document.getElementById('statusText').innerText = `${job.status} (${job.progress || 0}%)`;
 
         if (job.done) {
           clearInterval(pollTimer);
           document.getElementById('startBtn').disabled = false;
-
           if (job.error) {
             const errorText = document.getElementById('errorText');
             errorText.innerText = '❌ ' + job.error;
@@ -143,9 +177,7 @@
             document.getElementById('copyBtn').style.display = 'block';
           }
         }
-      } catch (e) {
-        // បន្តសួរម្តងទៀតបើអ៊ីនធឺណិតរអាក់រអួលមួយភ្លែត
-      }
+      } catch (e) {}
     }
 
     function downloadSrt() {
