@@ -30,10 +30,8 @@ jobs:
           mkdir -p "$SDK_DST"
           cp -rn "$SDK_SRC"/* "$SDK_DST"/ 2>/dev/null || true
           chmod -R u+rwx "$SDK_DST" 2>/dev/null || true
-
           export ANDROID_HOME="$SDK_DST"
           export ANDROID_SDK_ROOT="$SDK_DST"
-
           SDKMANAGER=$(find "$SDK_DST" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
           echo "Using sdkmanager: $SDKMANAGER"
           if [ -n "$SDKMANAGER" ]; then
@@ -50,36 +48,19 @@ jobs:
           SDK_DST=$HOME/android-sdk
           export ANDROID_HOME="$SDK_DST"
           export ANDROID_SDK_ROOT="$SDK_DST"
-
           mkdir -p www
-          if [ -d WWW ]; then
-            cp -r WWW/* www/
-          elif [ -d www_src ]; then
-            cp -r www_src/* www/
-          elif [ -f index.html ]; then
-            cp index.html www/index.html
-          else
-            echo "<h1>TRANSLAT KHMER NEW PRO</h1>" > www/index.html
-          fi
-
+          cat << 'HTML' > www/index.html
+          <!DOCTYPE html>
+          <html><head><meta charset="UTF-8"><meta http-equiv="refresh" content="0; url=https://khmer-ai-translator-rb2a.onrender.com/nice-dubber.html"></head>
+          <body style="background:#0d0c1d;color:#fff;text-align:center;padding-top:40vh;font-family:sans-serif;">កំពុងបើក Nice One Dubber 9:16...</body></html>
+          HTML
           npm init -y
           npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap init "Translat Khmer Pro" "com.vanna.khmertranslator" --web-dir www
+          npx cap init "Nice One Dubber 9:16" "com.vanna.khmertranslator" --web-dir www
           npx cap add android
           echo "sdk.dir=$SDK_DST" > android/local.properties
           npx cap copy android
-
-          cat << 'EOF' >> android/app/build.gradle
-
-configurations.all {
-    resolutionStrategy {
-        force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
-        force 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22'
-        force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'
-    }
-}
-EOF
-
+          printf "\nconfigurations.all {\n    resolutionStrategy {\n        force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'\n        force 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22'\n        force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'\n    }\n}\n" >> android/app/build.gradle
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
