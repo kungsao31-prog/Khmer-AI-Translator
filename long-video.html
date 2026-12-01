@@ -29,6 +29,10 @@
       background: #0f172a; border: 1px solid #334155;
       border-radius: 10px; color: #fff; font-size: 14px;
     }
+    video {
+      width: 100%; max-height: 240px; border-radius: 12px;
+      background: #000; margin-bottom: 14px; display: none;
+    }
     button {
       width: 100%; padding: 14px; border: none; border-radius: 12px;
       font-size: 16px; font-weight: 700; cursor: pointer;
@@ -38,15 +42,38 @@
     .btn-start:disabled { background: #475569; cursor: not-allowed; }
     .btn-download { background: #10b981; color: white; display: none; }
     .btn-copy { background: #6366f1; color: white; display: none; }
+
+    /* ប្រអប់បង្ហាញភាគរយធំៗច្បាស់ៗ */
     .progress-box {
-      display: none; background: #0f172a; padding: 14px;
-      border-radius: 12px; margin: 14px 0; border: 1px solid #334155;
+      display: none; background: #0f172a; padding: 16px;
+      border-radius: 14px; margin: 16px 0; border: 1px solid #38bdf8;
     }
-    .bar-bg { width: 100%; height: 14px; background: #334155; border-radius: 8px; overflow: hidden; margin-top: 8px; }
-    .bar-fill { height: 100%; width: 0%; background: #38bdf8; transition: width 0.4s; }
-    .status-text { font-size: 13px; color: #38bdf8; font-weight: 600; }
-    .error-text { color: #f87171; font-size: 13px; margin-top: 8px; display: none; }
-    textarea { height: 200px; display: none; font-size: 13px; line-height: 1.5; }
+    .progress-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 10px;
+    }
+    .status-text { font-size: 14px; color: #e2e8f0; font-weight: 600; }
+    .percent-badge {
+      font-size: 20px; font-weight: 700; color: #38bdf8;
+      background: rgba(56, 189, 248, 0.15); padding: 4px 12px; border-radius: 8px;
+    }
+    .bar-bg {
+      width: 100%; height: 22px; background: #334155;
+      border-radius: 11px; overflow: hidden; position: relative;
+    }
+    .bar-fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #0284c7, #38bdf8, #10b981);
+      transition: width 0.3s ease;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 700; color: #fff;
+    }
+    .error-text {
+      color: #f87171; font-size: 13px; margin-top: 10px;
+      background: rgba(248, 113, 113, 0.1); padding: 10px;
+      border-radius: 8px; display: none;
+    }
+    textarea { height: 200px; display: none; font-size: 13px; line-height: 1.5; margin-top: 10px; }
   </style>
 </head>
 <body>
@@ -54,17 +81,24 @@
     <h2>🎬 បកប្រែវីដេអូវែង (មិនគាំង)</h2>
     <p class="desc">កាត់សំឡេងម្តង ៣ នាទីដោយស្វ័យប្រវត្តិ និងផលិតឯកសារ .SRT</p>
 
-    <label>១. Gemini API Key (រក្សាទុកស្វ័យប្រវត្តិ)</label>
-    <input type="text" id="apiKey" placeholder="បិទភ្ជាប់ API Key នៅទីនេះ...">
+    <label>១. Gemini API Key (ផ្តើមដោយ AIzaSy...)</label>
+    <input type="text" id="apiKey" placeholder="បិទភ្ជាប់ AIzaSy... នៅទីនេះ">
 
     <label>២. ជ្រើសរើសវីដេអូវែង (MP4 / MKV)</label>
-    <input type="file" id="videoFile" accept="video/*">
+    <input type="file" id="videoFile" accept="video/*" onchange="previewVideo(event)">
+    <video id="videoPreview" controls></video>
 
     <button id="startBtn" class="btn-start" onclick="startTranslate()">🚀 ចាប់ផ្តើមបកប្រែវីដេអូវែង</button>
 
+    <!-- ប្រអប់បង្ហាញភាគរយ -->
     <div class="progress-box" id="progressBox">
-      <div class="status-text" id="statusText">កំពុងរៀបចំ... 0%</div>
-      <div class="bar-bg"><div class="bar-fill" id="barFill"></div></div>
+      <div class="progress-header">
+        <span class="status-text" id="statusText">កំពុងរៀបចំ...</span>
+        <span class="percent-badge" id="percentText">0%</span>
+      </div>
+      <div class="bar-bg">
+        <div class="bar-fill" id="barFill">0%</div>
+      </div>
       <div class="error-text" id="errorText"></div>
     </div>
 
@@ -74,7 +108,6 @@
   </div>
 
   <script>
-    // បង្កើត Logo ពណ៌ខៀវស្អាតដោយស្វ័យប្រវត្តិក្នុងឯកសារតែមួយ
     (function setupLogo() {
       const c = document.createElement('canvas');
       c.width = 512; c.height = 512;
@@ -108,6 +141,25 @@
       document.getElementById('pwa-manifest').href = URL.createObjectURL(blob);
     })();
 
+    function previewVideo(event) {
+      const file = event.target.files[0];
+      const videoEl = document.getElementById('videoPreview');
+      if (file) {
+        videoEl.src = URL.createObjectURL(file);
+        videoEl.style.display = 'block';
+      } else {
+        videoEl.style.display = 'none';
+      }
+    }
+
+    function updateProgressUI(percent, message) {
+      const p = Math.min(100, Math.max(0, Math.round(percent)));
+      document.getElementById('barFill').style.width = p + '%';
+      document.getElementById('barFill').innerText = p + '%';
+      document.getElementById('percentText').innerText = p + '%';
+      if (message) document.getElementById('statusText').innerText = message;
+    }
+
     const apiKeyInput = document.getElementById('apiKey');
     apiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
     apiKeyInput.addEventListener('input', () => {
@@ -116,17 +168,15 @@
 
     let pollTimer = null;
 
-    async function startTranslate() {
+    function startTranslate() {
       const file = document.getElementById('videoFile').files[0];
       const apiKey = apiKeyInput.value.trim();
 
       if (!file) return alert('សូមជ្រើសរើសវីដេអូជាមុនសិនបង!');
-      if (!apiKey) return alert('សូមដាក់ Gemini API Key ជាមុនសិនបង!');
+      if (!apiKey) return alert('សូមដាក់ Gemini API Key (AIzaSy...) ជាមុនសិនបង!');
 
       const startBtn = document.getElementById('startBtn');
       const progressBox = document.getElementById('progressBox');
-      const statusText = document.getElementById('statusText');
-      const barFill = document.getElementById('barFill');
       const errorText = document.getElementById('errorText');
 
       startBtn.disabled = true;
@@ -136,31 +186,53 @@
       document.getElementById('downloadBtn').style.display = 'none';
       document.getElementById('copyBtn').style.display = 'none';
 
-      statusText.innerText = 'កំពុងបញ្ជូនវីដេអូទៅ Server...';
-      barFill.style.width = '5%';
+      updateProgressUI(0, 'កំពុងបញ្ជូនវីដេអូទៅ Server...');
 
       const formData = new FormData();
       formData.append('video', file);
       formData.append('apiKey', apiKey);
 
-      try {
-        const res = await fetch('/api/translate-long', { method: 'POST', body: formData });
-        const data = await res.json();
-        if (!data.success) throw new Error(data.error || 'បញ្ជូនមិនបានសម្រេច');
-        pollTimer = setInterval(() => checkStatus(data.jobId), 3000);
-      } catch (err) {
-        errorText.innerText = '❌ ' + err.message;
+      // ប្រើ XMLHttpRequest ដើម្បីបង្ហាញភាគរយពេល Upload វីដេអូពិតៗ
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/translate-long', true);
+
+      xhr.upload.onprogress = function(e) {
+        if (e.lengthComputable) {
+          const uploadPercent = (e.loaded / e.total) * 15; // 0% ដល់ 15% សម្រាប់ការបញ្ជូនឯកសារ
+          updateProgressUI(uploadPercent, 'កំពុងបញ្ជូនវីដេអូទៅ Server...');
+        }
+      };
+
+      xhr.onload = function() {
+        try {
+          const data = JSON.parse(xhr.responseText);
+          if (!data.success) throw new Error(data.error || 'បញ្ជូនមិនបានសម្រេច');
+          updateProgressUI(15, 'បញ្ជូនរួច! កំពុងចាប់ផ្តើមកាត់សំឡេង...');
+          pollTimer = setInterval(() => checkStatus(data.jobId), 3000);
+        } catch (err) {
+          errorText.innerText = '❌ មានបញ្ហា៖ ត្រូវប្រាកដថាបានដាក់ app.use(require("./chunk-translator")) ក្នុង server.js រួចរាល់!';
+          errorText.style.display = 'block';
+          startBtn.disabled = false;
+        }
+      };
+
+      xhr.onerror = function() {
+        errorText.innerText = '❌ មិនអាចភ្ជាប់ទៅ Server បានទេ សូមពិនិត្យអ៊ីនធឺណិត!';
         errorText.style.display = 'block';
         startBtn.disabled = false;
-      }
+      };
+
+      xhr.send(formData);
     }
 
     async function checkStatus(jobId) {
       try {
         const res = await fetch(`/api/translate-status/${jobId}`);
         const job = await res.json();
-        document.getElementById('barFill').style.width = (job.progress || 0) + '%';
-        document.getElementById('statusText').innerText = `${job.status} (${job.progress || 0}%)`;
+
+        // បំប្លែងភាគរយពី Server (15% ដល់ 100%)
+        const displayPercent = Math.max(15, job.progress || 15);
+        updateProgressUI(displayPercent, job.status);
 
         if (job.done) {
           clearInterval(pollTimer);
@@ -170,6 +242,7 @@
             errorText.innerText = '❌ ' + job.error;
             errorText.style.display = 'block';
           } else {
+            updateProgressUI(100, 'បកប្រែរួចរាល់ ១០០%!');
             const srtBox = document.getElementById('srtOutput');
             srtBox.value = job.srt;
             srtBox.style.display = 'block';
