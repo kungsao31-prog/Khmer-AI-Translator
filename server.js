@@ -309,10 +309,14 @@ async function analyzeVideoWithFallback(filePath, originalName, onProgress) {
     "- start and end must be accurate timestamps in seconds (numbers) matching when the character speaks.",
     "- Keep Khmer translations concise enough to be spoken naturally within the segment time window.",
     "- Create a short, engaging Khmer story title based on the actual plot; do not leave videoTitle empty.",
-    "- Detect visible Chinese on-screen captions/text (not logos or unrelated background signs) and translate each into Khmer.",
-    "- For each onScreenText item, return start/end seconds and normalized bounding box x,y,width,height from 0.0 to 1.0 relative to the full video frame.",
-    "- Keep each onScreenText box tight around the original Chinese text and provide its Khmer replacement text.",
-    "- If no readable Chinese on-screen text exists, return an empty onScreenText array.",
+    "- Detect BOTH Chinese and English on-screen text that functions as captions, dialogue subtitles, labels, or story text. Ignore logos, watermarks, UI icons, and unrelated background signs.",
+    "- Translate each detected text item into concise, natural Khmer while preserving its meaning.",
+    "- Return one onScreenText item per separate visible text line/block, with start/end seconds and normalized x,y,width,height (0.0 to 1.0) measured against the FULL video frame.",
+    "- Bounding boxes MUST be pixel-tight to the visible Chinese/English glyphs: include only the actual letters/characters, not the surrounding scene, faces, objects, or large empty margins. Do not enlarge the box for the Khmer translation.",
+    "- x,y identify the top-left edge of the first visible glyph; width,height end at the last visible glyph. Keep boxes as small as possible while covering every stroke of every character in that text line.",
+    "- Track changing text: create separate timed items whenever the displayed words or position changes. Use accurate first-visible and last-visible timestamps.",
+    "- Do not return duplicate boxes for the same text. Maximum 20 distinct timed text items.",
+    "- If no readable Chinese or English caption text exists, return an empty onScreenText array.",
     "- Ensure segments do not overlap and are sorted chronologically."
   ].join("\n");
 
@@ -612,16 +616,17 @@ async function createDubbedVideo(options) {
       const item = onScreenText[i];
       const x = Math.round(Math.max(0, Math.min(0.98, item.x)) * 10000) / 10000;
       const y = Math.round(Math.max(0, Math.min(0.98, item.y)) * 10000) / 10000;
-      const bw = Math.max(0.02, Math.min(1 - x, item.width));
-      const bh = Math.max(0.02, Math.min(1 - y, item.height));
-      // drawbox uses iw/ih (input dimensions); drawtext uses w/h.
+      // Keep the cover exactly within the OCR glyph box; never inflate it to fit Khmer.
+      const bw = Math.max(0.002, Math.min(1 - x, Number(item.width) || 0.002));
+      const bh = Math.max(0.002, Math.min(1 - y, Number(item.height) || 0.002));
+      // drawbox uses input-frame dimensions. Use a soft dark cover and center the
+      // Khmer line inside the same tight OCR box with a height-aware font size.
       const boxX = `iw*${x}`, boxY = `ih*${y}`, boxW = `iw*${bw}`, boxH = `ih*${bh}`;
-      const textX = `w*${x}`, textY = `h*${y}`;
       const start = Math.max(0, Number(item.start) || 0), end = Math.max(start + 0.2, Number(item.end) || start + 4);
       const textFile = path.join(workDir, `khmer-screen-text-${i}.txt`);
       await fs.promises.writeFile(textFile, String(item.text).slice(0, 240), "utf8");
-      videoFilters.push(`drawbox=x='${boxX}':y='${boxY}':w='${boxW}':h='${boxH}':color=black@0.92:t=fill:enable='between(t,${start},${end})'`);
-      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:fontcolor=white:fontsize=h/30:borderw=2:bordercolor=black:box=1:boxcolor=black@0.65:boxborderw=5:x='${textX}':y='${textY}':enable='between(t,${start},${end})'`);
+      videoFilters.push(`drawbox=x='${boxX}':y='${boxY}':w='${boxW}':h='${boxH}':color=black@0.88:t=fill:enable='between(t,${start},${end})'`);
+      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:fontcolor=white:fontsize='max(8\,h*${bh}*0.72)':borderw=1:bordercolor=black:x='${boxX}+(${boxW}-text_w)/2':y='${boxY}+(${boxH}-text_h)/2':enable='between(t,${start},${end})'`);
     }
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
     if (videoFilters.length) muxArgs.push("-vf", videoFilters.join(","));
