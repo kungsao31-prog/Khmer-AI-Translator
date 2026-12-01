@@ -1,0 +1,482 @@
+const express = require('express');
+const router = express.Router();
+const multer = require('multer');
+const { exec } = require('child_process');
+const util = require('util');
+const execPromise = util.promisify(exec);
+const fs = require('fs');
+const path = require('path');
+
+const BASE_DIR = path.join(__dirname, 'uploads', 'nice_dubber');
+fs.mkdirSync(BASE_DIR, { recursive: true });
+
+const upload = multer({ dest: path.join(BASE_DIR, 'tmp') });
+const tasks = {};
+
+function formatSrtTime(totalSeconds) {
+  const hrs = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = Math.floor(totalSeconds % 60);
+  const ms = Math.round((totalSeconds - Math.floor(totalSeconds)) * 1000);
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+}
+
+function parseSrtTime(timeStr) {
+  const parts = timeStr.trim().replace(',', '.').split(':');
+  return parseFloat(parts[0]) * 3600 + parseFloat(parts[1]) * 60 + parseFloat(parts[2]);
+}
+
+function parseSrtCues(srtText) {
+  const blocks = srtText.trim().split(/\n\s*\n/);
+  const cues = [];
+  for (const block of blocks) {
+    const lines = block.split('\n');
+    if (lines.length >= 3 && lines[1].includes('-->')) {
+      const [startStr, endStr] = lines[1].split('-->');
+      const start = parseSrtTime(startStr);
+      const end = parseSrtTime(endStr);
+      const text = lines.slice(2).join(' ').trim();
+      if (text && end > start) cues.push({ start, end, text });
+    }
+  }
+  return cues;
+}
+
+function shiftSrtTimestamps(srtText, offsetSeconds, startIndex) {
+  const blocks = srtText.trim().split(/\n\s*\n/);
+  let currentIndex = startIndex;
+  const shiftedBlocks = [];
+  for (const block of blocks) {
+    const lines = block.split('\n');
+    if (lines.length >= 3 && lines[1].includes('-->')) {
+      const [startStr, endStr] = lines[1].split('-->');
+      const newStart = formatSrtTime(parseSrtTime(startStr) + offsetSeconds);
+      const newEnd = formatSrtTime(parseSrtTime(endStr) + offsetSeconds);
+      const text = lines.slice(2).join('\n');
+      shiftedBlocks.push(`${currentIndex}\n${newStart} --> ${newEnd}\n${text}`);
+      currentIndex++;
+    }
+  }
+  return { text: shiftedBlocks.join('\n\n'), nextIndex: currentIndex };
+}
+
+// ហៅ Gemini ដោយគាំទ្រ Multi-Key Auto-Fallback (ទាំងសំឡេង និងរូបភាព OCR)
+async function callGeminiWithFallback(apiKeys, modelName, parts) {
+  const validKeys = (Array.isArray(apiKeys) ? apiKeys : [apiKeys])
+    .map(k => (k || '').trim())
+    .filter(Boolean);
+
+  if (validKeys.length === 0 && process.env.GEMINI_API_KEY) {
+    validKeys.push(process.env.GEMINI_API_KEY.trim());
+  }
+  if (validKeys.length === 0) throw new Error('សូមបន្ថែម Gemini API Key ក្នុង Settings ជាមុនសិន!');
+
+  const modelsToTry = [modelName || 'gemini-2.5-flash', 'gemini-2.5-flash', 'gemini-3.1-flash-lite', 'gemini-2.0-flash'];
+  let lastError = 'បរាជ័យក្នុងការភ្ជាប់ Gemini API';
+
+  for (const key of validKeys) {
+    for (const model of [...new Set(modelsToTry)]) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts }] })
+        });
+        const data = await res.json();
+        if (res.ok && data.candidates?.[0]?.content?.parts?.[0]?.text) {
+          return data.candidates[0].content.parts[0].text;
+        }
+        lastError = data.error?.message || `HTTP ${res.status}`;
+      } catch (e) {
+        lastError = e.message;
+      }
+    }
+  }
+  throw new Error(lastError);
+}
+
+// ប្រព័ន្ធចាប់អក្សរបរទេសស្វ័យប្រវត្តិ (វាស់ទីតាំង/ទំហំតួអក្សរបរទេស + បង្កើតចំណងជើងរឿងខ្មែរ)
+async function detectForeignSubtitleAndTitle(inputVideo, workDir, apiKeys, modelName, customTitle) {
+  const sampleImg = path.join(workDir, 'ocr_sample.jpg');
+  try {
+    await execPromise(`ffmpeg -y -ss 00:00:03 -i "${inputVideo}" -vframes 1 -q:v 4 "${sampleImg}"`);
+    if (!fs.existsSync(sampleImg)) {
+      return { hasSub: true, yPct: 78, hPct: 11, title: customTitle || 'រឿងខ្លីអប់រំជីវិត' };
+    }
+    const imgBase64 = fs.readFileSync(sampleImg).toString('base64');
+    const prompt = `មើលរូបភាពវីដេអូនេះ រួចឆ្លើយតបជា JSON សុទ្ធ (កុំដាក់ \`\`\`json) តាមទម្រង់៖
+{"hasSub": true, "yPct": 78, "hPct": 11, "title": "ចំណងជើងរឿងជាភាសាខ្មែរខ្លីទាក់ទាញ"}
+- yPct: ទីតាំងផ្នែកខាងលើនៃអក្សរបរទេសគិតជាភាគរយពីលើចុះក្រោម (50 ដល់ 92)
+- hPct: កម្ពស់តួអក្សរបរទេសគិតជាភាគរយ (ចន្លោះពី 6 ដល់ 22 ឱ្យចាប់ត្រឹមទំហំតួអក្សរបរទេស មិនបាំងមុខតួអង្គ)
+- title: បង្កើតចំណងជើងរឿងខ្មែរខ្លីៗ ៤-៨ ពាក្យ សមតាមសាច់រឿងក្នុងរូប`;
+
+    const raw = await callGeminiWithFallback(apiKeys, modelName, [
+      { text: prompt },
+      { inlineData: { mimeType: 'image/jpeg', data: imgBase64 } }
+    ]);
+    const cleaned = raw.replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(cleaned);
+    return {
+      hasSub: parsed.hasSub !== false,
+      yPct: Math.min(92, Math.max(50, Number(parsed.yPct) || 78)),
+      hPct: Math.min(24, Math.max(6, Number(parsed.hPct) || 11)),
+      title: (customTitle && customTitle.trim()) ? customTitle.trim() : (parsed.title || 'រឿងខ្លីពិសេស')
+    };
+  } catch (e) {
+    return {
+      hasSub: true,
+      yPct: 78,
+      hPct: 11,
+      title: (customTitle && customTitle.trim()) ? customTitle.trim() : 'រឿងខ្លីពិសេស'
+    };
+  }
+}
+
+async function synthesizeKhmerTTS(text, voiceName, ratePercent, outMp3) {
+  const cleanText = text.replace(/[\[\]"'`$]/g, '').trim();
+  if (!cleanText) return false;
+  const rateStr = ratePercent > 0 ? `+${ratePercent}%` : '+0%';
+
+  try {
+    const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
+    const tts = new MsEdgeTTS();
+    await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    const { audioStream } = tts.toStream(cleanText, { rate: rateStr });
+    await new Promise((resolve, reject) => {
+      const ws = fs.createWriteStream(outMp3);
+      audioStream.pipe(ws);
+      ws.on('finish', resolve);
+      ws.on('error', reject);
+    });
+    if (fs.existsSync(outMp3) && fs.statSync(outMp3).size > 100) return true;
+  } catch (e) {
+    try {
+      await execPromise(`edge-tts --voice "${voiceName}" --rate="${rateStr}" --text "${cleanText}" --write-media "${outMp3}"`);
+      if (fs.existsSync(outMp3) && fs.statSync(outMp3).size > 100) return true;
+    } catch (err2) {}
+  }
+  return false;
+}
+
+// បង្កើតឯកសារ ASS Subtitle (ចំណងជើងខាងលើជាប់រហូត + អក្សរខ្មែរជំនួសលើតំបន់ព្រិល)
+function buildAssFile(assPath, cues, storyTitle, titleColorHex, showTopTitle, showKhmerSub, subBottomMarginPx, fontSize) {
+  // បម្លែង #RRGGBB ទៅជាទម្រង់ ASS &H00BBGGRR
+  let assTitleColor = '&H0000FFFF';
+  if (titleColorHex && /^#[0-9A-Fa-f]{6}$/.test(titleColorHex)) {
+    const r = titleColorHex.slice(1, 3);
+    const g = titleColorHex.slice(3, 5);
+    const b = titleColorHex.slice(5, 7);
+    assTitleColor = `&H00${b}${g}${r}`.toUpperCase();
+  }
+
+  const header = `[Script Info]
+ScriptType: v4.00+
+PlayResX: 720
+PlayResY: 1280
+WrapStyle: 1
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: TopTitle,Khmer OS Muol Light,36,${assTitleColor},&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,3,1,8,30,30,65,1
+Style: KhmerSub,Khmer OS Siemreap,${fontSize},&H00FFFFFF,&H000000FF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,2.5,1,2,35,35,${subBottomMarginPx},1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+`;
+
+  function toAssTime(sec) {
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = Math.floor(sec % 60);
+    const cs = Math.floor((sec - Math.floor(sec)) * 100);
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+  }
+
+  let events = '';
+  const maxEnd = cues.length > 0 ? Math.max(...cues.map(c => c.end)) + 10 : 7200;
+
+  if (showTopTitle && storyTitle) {
+    const safeTitle = storyTitle.replace(/[\r\n]+/g, ' ');
+    events += `Dialogue: 1,0:00:00.00,${toAssTime(maxEnd)},TopTitle,,0,0,0,,${safeTitle}\n`;
+  }
+
+  if (showKhmerSub) {
+    for (const c of cues) {
+      const cleanLine = c.text.replace(/\[M\]\s*|\[F\]\s*/g, '').replace(/[\r\n]+/g, '\\N');
+      events += `Dialogue: 2,${toAssTime(c.start)},${toAssTime(c.end)},KhmerSub,,0,0,0,,${cleanLine}\n`;
+    }
+  }
+
+  fs.writeFileSync(assPath, header + events, 'utf8');
+}
+
+// 1. មុខងារ Split៖ កាត់វីដេអូវែង ១-២ ម៉ោងជាភាគតូចៗ
+router.post('/nd-api/split', upload.single('video'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'សូមជ្រើសរើសវីដេអូ!' });
+  const splitMinutes = Math.max(1, parseInt(req.body.splitMinutes || '10', 10));
+  const segmentSec = splitMinutes * 60;
+  const originalName = req.file.originalname || 'video.mp4';
+  const splitId = `split_${Date.now()}`;
+  const outDir = path.join(BASE_DIR, 'splits', splitId);
+  fs.mkdirSync(outDir, { recursive: true });
+
+  tasks[splitId] = { progress: 15, status: 'កំពុងកាត់បំបែកវីដេអូជាភាគ...', done: false, parts: [], error: null };
+  res.json({ success: true, splitId });
+
+  try {
+    const pattern = path.join(outDir, 'Part_%03d.mp4');
+    await execPromise(`ffmpeg -y -i "${req.file.path}" -c copy -map 0 -f segment -segment_time ${segmentSec} -reset_timestamps 1 "${pattern}"`);
+    if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+
+    const files = fs.readdirSync(outDir).filter(f => f.endsWith('.mp4')).sort();
+    const parts = files.map((f, idx) => {
+      const st = fs.statSync(path.join(outDir, f));
+      return {
+        index: idx + 1,
+        name: f,
+        sizeMB: (st.size / (1024 * 1024)).toFixed(1),
+        serverPath: path.join('splits', splitId, f),
+        downloadUrl: `/nd-api/file/splits/${splitId}/${f}`
+      };
+    });
+
+    tasks[splitId].progress = 100;
+    tasks[splitId].status = `កាត់រួចរាល់ ${parts.length} ភាគ!`;
+    tasks[splitId].parts = parts;
+    tasks[splitId].originalName = originalName;
+    tasks[splitId].done = true;
+  } catch (err) {
+    if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+    tasks[splitId].error = err.message;
+    tasks[splitId].done = true;
+  }
+});
+
+// 2. មុខងារ Dubbing 9:16 Studio (Auto OCR Blur + Khmer Sub + Auto Title + Male/Female Voice)
+router.post('/nd-api/dub', upload.single('video'), (req, res) => {
+  const existingPath = req.body.serverPath ? path.join(BASE_DIR, req.body.serverPath) : null;
+  const inputVideo = req.file ? req.file.path : existingPath;
+  const isFromSplit = Boolean(!req.file && existingPath);
+
+  if (!inputVideo || !fs.existsSync(inputVideo)) {
+    return res.status(400).json({ error: 'រកមិនឃើញឯកសារវីដេអូទេ!' });
+  }
+
+  let apiKeys = [];
+  try { apiKeys = JSON.parse(req.body.apiKeys || '[]'); } catch (e) { apiKeys = [req.body.apiKeys]; }
+
+  const config = {
+    apiKeys,
+    model: req.body.model || 'gemini-2.5-flash',
+    targetLang: req.body.targetLang || 'Khmer',
+    voiceMode: req.body.voiceMode || 'dual',
+    femaleVoice: req.body.femaleVoice || 'km-KH-SreymomNeural',
+    maleVoice: req.body.maleVoice || 'km-KH-PisethNeural',
+    speedFactor: parseFloat(req.body.speedFactor || '1.25'),
+    quality: req.body.quality || 'source',
+    autoBlur: req.body.autoBlur !== 'false',
+    blurHeightMode: req.body.blurHeightMode || 'auto',
+    burnSub: req.body.burnSub !== 'false',
+    autoTitle: req.body.autoTitle !== 'false',
+    customTitle: req.body.customTitle || '',
+    titleColor: req.body.titleColor || '#facc15',
+    subFontSize: parseInt(req.body.subFontSize || '30', 10)
+  };
+
+  const dubId = `dub_${Date.now()}`;
+  tasks[dubId] = { progress: 12, status: 'កំពុងវិភាគអក្សរបរទេស និងចំណងជើង...', done: false, srt: '', videoUrl: '', detectedTitle: '', error: null };
+  res.json({ success: true, dubId });
+
+  runDubbingPipeline(dubId, inputVideo, isFromSplit, config);
+});
+
+async function runDubbingPipeline(dubId, inputVideo, isFromSplit, config) {
+  const workDir = path.join(BASE_DIR, 'work', dubId);
+  fs.mkdirSync(workDir, { recursive: true });
+  const CHUNK_SECONDS = 180;
+
+  try {
+    // ជំហាន A: ចាប់ទីតាំង/ទំហំអក្សរបរទេស និងបង្កើតចំណងជើងរឿងស្វ័យប្រវត្តិ
+    const ocrInfo = await detectForeignSubtitleAndTitle(inputVideo, workDir, config.apiKeys, config.model, config.customTitle);
+    tasks[dubId].detectedTitle = ocrInfo.title;
+
+    tasks[dubId].status = 'កំពុងបំបែកសំឡេងជាកង់ ៣ នាទី...';
+    tasks[dubId].progress = 20;
+
+    const chunkPattern = path.join(workDir, 'aud_%03d.mp3');
+    await execPromise(`ffmpeg -y -threads 1 -i "${inputVideo}" -vn -ac 1 -ar 16000 -b:a 24k -f segment -segment_time ${CHUNK_SECONDS} "${chunkPattern}"`);
+
+    const chunks = fs.readdirSync(workDir).filter(f => f.endsWith('.mp3')).sort();
+    let finalSrt = '';
+    let cueIndex = 1;
+
+    for (let i = 0; i < chunks.length; i++) {
+      tasks[dubId].status = `កំពុងបកប្រែកង់ទី ${i + 1} / ${chunks.length}...`;
+      tasks[dubId].progress = Math.round(25 + ((i / Math.max(1, chunks.length)) * 35));
+
+      const audioBase64 = fs.readFileSync(path.join(workDir, chunks[i])).toString('base64');
+      const targetLanguageText = config.targetLang === 'Khmer' ? 'ខ្មែរធម្មជាតិ' : config.targetLang;
+      const prompt = config.voiceMode === 'dual'
+        ? `ស្តាប់សំឡេងនេះ រួចបកប្រែជាភាសា${targetLanguageText} ក្នុងទម្រង់ SRT។ បើអ្នកនិយាយជាប្រុស ដាក់ [M] នៅខាងមុខអក្សរ បើស្រីដាក់ [F]។ សរសេរតែលេខរៀង ម៉ោង (00:00:00,000 --> 00:00:03,000) និងអក្សរបកប្រែប៉ុណ្ណោះ កុំដាក់ \`\`\`srt។`
+        : `ស្តាប់សំឡេងនេះ រួចបកប្រែជាភាសា${targetLanguageText} ក្នុងទម្រង់ SRT។ សរសេរតែលេខរៀង ម៉ោង (00:00:00,000 --> 00:00:03,000) និងអក្សរបកប្រែប៉ុណ្ណោះ កុំដាក់ \`\`\`srt។`;
+
+      const rawText = await callGeminiWithFallback(config.apiKeys, config.model, [
+        { text: prompt },
+        { inlineData: { mimeType: 'audio/mp3', data: audioBase64 } }
+      ]);
+      const cleanRaw = rawText.replace(/```srt|```/g, '').trim();
+      const shifted = shiftSrtTimestamps(cleanRaw, i * CHUNK_SECONDS, cueIndex);
+
+      if (shifted.text) {
+        finalSrt += (finalSrt ? '\n\n' : '') + shifted.text;
+        cueIndex = shifted.nextIndex;
+      }
+      if (i < chunks.length - 1) await new Promise(r => setTimeout(r, 2500));
+    }
+
+    const cleanSrt = finalSrt.replace(/\[M\]\s*|\[F\]\s*/g, '');
+    tasks[dubId].srt = cleanSrt;
+
+    if (config.voiceMode === 'srt_only') {
+      if (!isFromSplit && fs.existsSync(inputVideo)) fs.unlinkSync(inputVideo);
+      fs.rmSync(workDir, { recursive: true, force: true });
+      tasks[dubId].progress = 100;
+      tasks[dubId].status = 'បកប្រែអក្សរ .SRT រួចរាល់ ១០០%!';
+      tasks[dubId].done = true;
+      return;
+    }
+
+    // ជំហាន B: បង្កើតសំឡេងខ្មែរប្រុស-ស្រី
+    const cues = parseSrtCues(finalSrt);
+    const audioClips = [];
+    const ratePct = Math.round((config.speedFactor - 1.0) * 60);
+
+    for (let i = 0; i < cues.length; i++) {
+      tasks[dubId].status = `កំពុងបញ្ចូលសំឡេងឃ្លាទី ${i + 1} / ${cues.length}...`;
+      tasks[dubId].progress = Math.round(60 + ((i / Math.max(1, cues.length)) * 22));
+
+      let voice = config.femaleVoice;
+      let text = cues[i].text;
+      if (config.voiceMode === 'male') {
+        voice = config.maleVoice;
+      } else if (config.voiceMode === 'dual') {
+        if (text.includes('[M]')) voice = config.maleVoice;
+        else if (text.includes('[F]')) voice = config.femaleVoice;
+        else voice = i % 2 === 0 ? config.femaleVoice : config.maleVoice;
+      }
+      text = text.replace(/\[M\]|\[F\]/g, '').trim();
+
+      const clipPath = path.join(workDir, `tts_${i}.mp3`);
+      if (await synthesizeKhmerTTS(text, voice, ratePct, clipPath)) {
+        audioClips.push({ path: clipPath, delayMs: Math.round(cues[i].start * 1000) });
+      }
+    }
+
+    // ជំហាន C: ផ្គុំវីដេអូ 9:16 + បិទព្រិលលើអក្សរបរទេស + អក្សរខ្មែរជំនួស + ចំណងជើងខាងលើ
+    tasks[dubId].status = 'កំពុងបិទព្រិលអក្សរបរទេស និងផ្គុំវីដេអូ 9:16...';
+    tasks[dubId].progress = 85;
+
+    const outDir = path.join(BASE_DIR, 'exports');
+    fs.mkdirSync(outDir, { recursive: true });
+    const outFileName = `Khmer916_${dubId}.mp4`;
+    const outFilePath = path.join(outDir, outFileName);
+
+    const outW = config.quality === '720p' ? 540 : 720;
+    const outH = config.quality === '720p' ? 960 : 1280;
+
+    let hPct = ocrInfo.hPct;
+    if (config.blurHeightMode === 'small') hPct = 8;
+    else if (config.blurHeightMode === 'medium') hPct = 13;
+    else if (config.blurHeightMode === 'large') hPct = 18;
+
+    const blurY = Math.round((ocrInfo.yPct / 100) * outH);
+    const blurH = Math.min(outH - blurY - 10, Math.max(45, Math.round((hPct / 100) * outH)));
+    const subMarginBottom = Math.max(75, Math.round(((1280 - ((blurY + blurH) * (1280 / outH))) + 8)));
+
+    const assFile = path.join(workDir, 'overlay.ass');
+    buildAssFile(assFile, cues, ocrInfo.title, config.titleColor, config.autoTitle, config.burnSub, subMarginBottom, config.subFontSize);
+    const escAss = assFile.replace(/\\/g, '/').replace(/:/g, '\\:');
+
+    let vFilterChain = `[0:v]scale=${outW}:${outH}:force_original_aspect_ratio=increase,crop=${outW}:${outH},setsar=1[base];`;
+    if (config.autoBlur) {
+      const boxW = outW - 30;
+      vFilterChain += `[base]split=2[bgv][fgv];[fgv]crop=${boxW}:${blurH}:15:${blurY},boxblur=16:2[blurred];[bgv][blurred]overlay=15:${blurY}[withblur];`;
+    } else {
+      vFilterChain += `[base]copy[withblur];`;
+    }
+    vFilterChain += `[withblur]ass='${escAss}'[vout]`;
+
+    let inputs = `-i "${inputVideo}"`;
+    let aFilters = ['[0:a]volume=0.12[bg]'];
+    let aLabels = ['[bg]'];
+
+    audioClips.forEach((c, idx) => {
+      inputs += ` -i "${c.path}"`;
+      aFilters.push(`[${idx + 1}:a]adelay=${c.delayMs}|${c.delayMs},volume=1.8[v${idx}]`);
+      aLabels.push(`[v${idx}]`);
+    });
+
+    if (audioClips.length > 0) {
+      aFilters.push(`${aLabels.join('')}amix=inputs=${aLabels.length}:duration=first:dropout_transition=2:normalize=0[aout]`);
+    } else {
+      aFilters = ['[0:a]acopy[aout]'];
+    }
+
+    const fullFilter = `${vFilterChain};${aFilters.join(';')}`;
+    await execPromise(`ffmpeg -y -threads 1 ${inputs} -filter_complex "${fullFilter}" -map "[vout]" -map "[aout]" -c:v libx264 -preset ultrafast -crf 25 -c:a aac -b:a 128k "${outFilePath}"`);
+
+    if (!isFromSplit && fs.existsSync(inputVideo)) fs.unlinkSync(inputVideo);
+    fs.rmSync(workDir, { recursive: true, force: true });
+
+    tasks[dubId].videoUrl = `/nd-api/file/exports/${outFileName}`;
+    tasks[dubId].progress = 100;
+    tasks[dubId].status = 'រួចរាល់ ១០០%!';
+    tasks[dubId].done = true;
+
+  } catch (err) {
+    if (!isFromSplit && fs.existsSync(inputVideo)) fs.unlinkSync(inputVideo);
+    fs.rmSync(workDir, { recursive: true, force: true });
+    tasks[dubId].error = err.message;
+    tasks[dubId].done = true;
+  }
+}
+
+router.get('/nd-api/status/:id', (req, res) => {
+  const t = tasks[req.params.id];
+  if (!t) return res.status(404).json({ error: 'រកមិនឃើញការងារនេះទេ!' });
+  res.json(t);
+});
+
+router.get('/nd-api/file/*', (req, res) => {
+  const relPath = req.params[0];
+  const fullPath = path.normalize(path.join(BASE_DIR, relPath));
+  if (!fullPath.startsWith(BASE_DIR) || !fs.existsSync(fullPath)) {
+    return res.status(404).send('រកមិនឃើញឯកសារទេ!');
+  }
+  res.download(fullPath, path.basename(fullPath));
+});
+
+router.get('/nd-api/storage', (req, res) => {
+  let totalBytes = 0;
+  function walk(dir) {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(p);
+      else totalBytes += fs.statSync(p).size;
+    }
+  }
+  walk(BASE_DIR);
+  res.json({ mb: (totalBytes / (1024 * 1024)).toFixed(1) });
+});
+
+router.post('/nd-api/clean-storage', (req, res) => {
+    if (fs.existsSync(BASE_DIR)) {
+    fs.rmSync(BASE_DIR, { recursive: true, force: true });
+    fs.mkdirSync(path.join(BASE_DIR, 'tmp'), { recursive: true });
+  }
+  res.json({ success: true });
+});
+
+module.exports = router;
