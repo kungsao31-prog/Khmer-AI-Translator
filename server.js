@@ -618,7 +618,7 @@ async function createDubbedVideo(options) {
       const start = Math.max(0, Number(item.start) || 0), end = Math.max(start + 0.2, Number(item.end) || start + 4);
       const textFile = path.join(workDir, `khmer-screen-text-${i}.txt`);
       await fs.promises.writeFile(textFile, String(item.text).slice(0, 240), "utf8");
-      videoFilters.push(`delogo=x='${px}':y='${py}':w='${pw}':h='${ph}':show=0:enable='between(t,${start},${end})'`);
+      videoFilters.push(`drawbox=x='${px}':y='${py}':w='${pw}':h='${ph}':color=black@0.92:t=fill:enable='between(t,${start},${end})'`);
       videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:fontcolor=white:fontsize=h/30:borderw=2:bordercolor=black:box=1:boxcolor=black@0.65:boxborderw=5:x='${px}':y='${py}':enable='between(t,${start},${end})'`);
     }
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
