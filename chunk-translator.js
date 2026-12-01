@@ -6,7 +6,6 @@ const util = require('util');
 const execPromise = util.promisify(exec);
 const fs = require('fs');
 const path = require('path');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 
 const upload = multer({ dest: 'uploads/' });
 const jobs = {};
@@ -43,6 +42,27 @@ function shiftSrtTimestamps(srtText, offsetSeconds, startIndex) {
   return { text: shiftedBlocks.join('\n\n'), nextIndex: currentIndex };
 }
 
+async function callGeminiDirect(apiKey, prompt, audioBase64) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{
+        parts: [
+          { text: prompt },
+          { inlineData: { mimeType: 'audio/mp3', data: audioBase64 } }
+        ]
+      }]
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error?.message || `Gemini API Error (${res.status})`);
+  }
+  return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+}
+
 async function processLongVideoInBackground(jobId, inputVideo, apiKey) {
   const jobDir = path.join('uploads', jobId);
   fs.mkdirSync(jobDir, { recursive: true });
@@ -58,9 +78,6 @@ async function processLongVideoInBackground(jobId, inputVideo, apiKey) {
     if (fs.existsSync(inputVideo)) fs.unlinkSync(inputVideo);
 
     const chunkFiles = fs.readdirSync(jobDir).filter(f => f.endsWith('.mp3')).sort();
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
-
     let finalSrt = '';
     let cueIndex = 1;
 
@@ -73,12 +90,8 @@ async function processLongVideoInBackground(jobId, inputVideo, apiKey) {
 
       const prompt = `ស្តាប់សំឡេងនេះ រួចបកប្រែជាភាសាខ្មែរធម្មជាតិ ក្នុងទម្រង់ SRT។ សរសេរតែលេខរៀង ម៉ោង (00:00:00,000 --> 00:00:03,000) និងអក្សរខ្មែរប៉ុណ្ណោះ កុំដាក់ពាក្យពន្យល់ ឬ \`\`\`srt។`;
 
-      const result = await model.generateContent([
-        prompt,
-        { inlineData: { data: audioBase64, mimeType: 'audio/mp3' } }
-      ]);
-
-      const rawSrt = result.response.text().replace(/```srt|```/g, '').trim();
+      const rawText = await callGeminiDirect(apiKey, prompt, audioBase64);
+      const rawSrt = rawText.replace(/```srt|```/g, '').trim();
       const shifted = shiftSrtTimestamps(rawSrt, i * CHUNK_SECONDS, cueIndex);
 
       if (shifted.text) {
@@ -124,4 +137,4 @@ router.get('/api/translate-status/:jobId', (req, res) => {
 });
 
 module.exports = router;
-      
+                                         
