@@ -308,6 +308,11 @@ async function analyzeVideoWithFallback(filePath, originalName, onProgress) {
     "Rules:",
     "- start and end must be accurate timestamps in seconds (numbers) matching when the character speaks.",
     "- Keep Khmer translations concise enough to be spoken naturally within the segment time window.",
+    "- Create a short, engaging Khmer story title based on the actual plot; do not leave videoTitle empty.",
+    "- Detect visible Chinese on-screen captions/text (not logos or unrelated background signs) and translate each into Khmer.",
+    "- For each onScreenText item, return start/end seconds and normalized bounding box x,y,width,height from 0.0 to 1.0 relative to the full video frame.",
+    "- Keep each onScreenText box tight around the original Chinese text and provide its Khmer replacement text.",
+    "- If no readable Chinese on-screen text exists, return an empty onScreenText array.",
     "- Ensure segments do not overlap and are sorted chronologically."
   ].join("\n");
 
