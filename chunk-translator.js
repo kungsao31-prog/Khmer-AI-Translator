@@ -1,0 +1,127 @@
+const express = require('express');
+const router = express.Router();
+const multer = require('multer');
+const { exec } = require('child_process');
+const util = require('util');
+const execPromise = util.promisify(exec);
+const fs = require('fs');
+const path = require('path');
+const { GoogleGenerativeAI } = require('@google/generative-ai');
+
+const upload = multer({ dest: 'uploads/' });
+const jobs = {};
+
+function formatSrtTime(totalSeconds) {
+  const hrs = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = Math.floor(totalSeconds % 60);
+  const ms = Math.round((totalSeconds - Math.floor(totalSeconds)) * 1000);
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+}
+
+function parseSrtTime(timeStr) {
+  const parts = timeStr.trim().replace(',', '.').split(':');
+  return parseFloat(parts[0]) * 3600 + parseFloat(parts[1]) * 60 + parseFloat(parts[2]);
+}
+
+function shiftSrtTimestamps(srtText, offsetSeconds, startIndex) {
+  const blocks = srtText.trim().split(/\n\s*\n/);
+  let currentIndex = startIndex;
+  const shiftedBlocks = [];
+
+  for (const block of blocks) {
+    const lines = block.split('\n');
+    if (lines.length >= 3 && lines[1].includes('-->')) {
+      const [startStr, endStr] = lines[1].split('-->');
+      const newStart = formatSrtTime(parseSrtTime(startStr) + offsetSeconds);
+      const newEnd = formatSrtTime(parseSrtTime(endStr) + offsetSeconds);
+      const text = lines.slice(2).join('\n');
+      shiftedBlocks.push(`${currentIndex}\n${newStart} --> ${newEnd}\n${text}`);
+      currentIndex++;
+    }
+  }
+  return { text: shiftedBlocks.join('\n\n'), nextIndex: currentIndex };
+}
+
+async function processLongVideoInBackground(jobId, inputVideo, apiKey) {
+  const jobDir = path.join('uploads', jobId);
+  fs.mkdirSync(jobDir, { recursive: true });
+  const chunkPattern = path.join(jobDir, 'chunk_%03d.mp3');
+  const CHUNK_SECONDS = 180;
+
+  try {
+    jobs[jobId].status = 'កំពុងបំបែកសំឡេងជាកង់តូចៗ...';
+    jobs[jobId].progress = 20;
+
+    await execPromise(`ffmpeg -threads 1 -i "${inputVideo}" -vn -ac 1 -ar 16000 -b:a 24k -f segment -segment_time ${CHUNK_SECONDS} "${chunkPattern}"`);
+
+    if (fs.existsSync(inputVideo)) fs.unlinkSync(inputVideo);
+
+    const chunkFiles = fs.readdirSync(jobDir).filter(f => f.endsWith('.mp3')).sort();
+    const genAI = new GoogleGenerativeAI(apiKey);
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+
+    let finalSrt = '';
+    let cueIndex = 1;
+
+    for (let i = 0; i < chunkFiles.length; i++) {
+      jobs[jobId].status = `កំពុងបកប្រែកង់ទី ${i + 1} / ${chunkFiles.length}...`;
+      jobs[jobId].progress = Math.round(25 + ((i / chunkFiles.length) * 70));
+
+      const chunkPath = path.join(jobDir, chunkFiles[i]);
+      const audioBase64 = fs.readFileSync(chunkPath).toString('base64');
+
+      const prompt = `ស្តាប់សំឡេងនេះ រួចបកប្រែជាភាសាខ្មែរធម្មជាតិ ក្នុងទម្រង់ SRT។ សរសេរតែលេខរៀង ម៉ោង (00:00:00,000 --> 00:00:03,000) និងអក្សរខ្មែរប៉ុណ្ណោះ កុំដាក់ពាក្យពន្យល់ ឬ \`\`\`srt។`;
+
+      const result = await model.generateContent([
+        prompt,
+        { inlineData: { data: audioBase64, mimeType: 'audio/mp3' } }
+      ]);
+
+      const rawSrt = result.response.text().replace(/```srt|```/g, '').trim();
+      const shifted = shiftSrtTimestamps(rawSrt, i * CHUNK_SECONDS, cueIndex);
+
+      if (shifted.text) {
+        finalSrt += (finalSrt ? '\n\n' : '') + shifted.text;
+        cueIndex = shifted.nextIndex;
+      }
+
+      fs.unlinkSync(chunkPath);
+      if (i < chunkFiles.length - 1) await new Promise(r => setTimeout(r, 3500));
+    }
+
+    fs.rmSync(jobDir, { recursive: true, force: true });
+    jobs[jobId].status = 'រួចរាល់ ១០០%!';
+    jobs[jobId].progress = 100;
+    jobs[jobId].done = true;
+    jobs[jobId].srt = finalSrt;
+
+    setTimeout(() => { delete jobs[jobId]; }, 600000);
+
+  } catch (err) {
+    if (fs.existsSync(jobDir)) fs.rmSync(jobDir, { recursive: true, force: true });
+    if (fs.existsSync(inputVideo)) fs.unlinkSync(inputVideo);
+    jobs[jobId].error = 'មានបញ្ហា៖ ' + err.message;
+    jobs[jobId].done = true;
+  }
+}
+
+router.post('/api/translate-long', upload.single('video'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'សូមជ្រើសរើសវីដេអូ!' });
+  const apiKey = req.body.apiKey || process.env.GEMINI_API_KEY;
+  if (!apiKey) return res.status(400).json({ error: 'ខ្វះ Gemini API Key!' });
+
+  const jobId = `job_${Date.now()}`;
+  jobs[jobId] = { progress: 15, status: 'កំពុងចាប់ផ្តើម...', done: false, srt: '', error: null };
+  processLongVideoInBackground(jobId, req.file.path, apiKey);
+  res.json({ success: true, jobId });
+});
+
+router.get('/api/translate-status/:jobId', (req, res) => {
+  const job = jobs[req.params.jobId];
+  if (!job) return res.status(404).json({ error: 'រកមិនឃើញការងារនេះទេ!' });
+  res.json(job);
+});
+
+module.exports = router;
+      
