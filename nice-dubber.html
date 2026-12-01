@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Nice One Dubber 9:16 Studio</title>
+  <meta name="theme-color" content="#0d0c1d">
+  <link id="pwa-manifest" rel="manifest">
+  <link id="app-icon" rel="icon">
+  <link id="apple-icon" rel="apple-touch-icon">
+  <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0d0c1d;
+      --card: #16152d;
+      --card-2: #1f1d3d;
+      --border: #2c2952;
+      --purple: #7c3aed;
+      --purple-light: #a78bfa;
+      --cyan: #06b6d4;
+      --gold: #facc15;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --success: #10b981;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: 'Kantumruy Pro', sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; background: var(--bg); color: var(--text); display: flex; justify-content: center; min-height: 100vh; }
+    .app { width: 100%; max-width: 480px; padding: 12px 14px 80px; }
+
+    /* Header + 9:16 Logo */
+    .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo-916 {
+      width: 34px; height: 52px; border-radius: 9px;
+      background: linear-gradient(160deg, #06b6d4, #7c3aed, #ec4899);
+      border: 1.5px solid rgba(255,255,255,0.4);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: 0 4px 14px rgba(124, 58, 237, 0.5);
+    }
+    .logo-916 span { font-size: 9.5px; font-weight: 800; line-height: 1.1; color: #fff; }
+    .brand-text h1 { margin: 0; font-size: 17px; font-weight: 800; color: #fff; }
+    .brand-text p { margin: 0; font-size: 11px; color: var(--muted); }
+    .icon-btn {
+      width: 40px; height: 40px; border-radius: 50%; background: var(--card);
+      border: 1px solid var(--border); color: var(--text); font-size: 18px;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+
+    /* Navigation Tabs */
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+    .tab {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 9px 4px; text-align: center; cursor: pointer; position: relative; transition: 0.2s;
+    }
+    .tab.active { border-color: var(--purple-light); background: var(--card-2); box-shadow: 0 0 12px rgba(124, 58, 237, 0.25); }
+    .tab-icon { font-size: 17px; display: block; }
+    .tab-label { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+    .tab.active .tab-label { color: #fff; }
+    .pro-pill {
+      position: absolute; top: 3px; right: 5px; font-size: 8.5px; font-weight: 800;
+      background: linear-gradient(90deg, #a855f7, #ec4899); padding: 1px 5px; border-radius: 6px;
+    }
+
+    /* Import Banner */
+    .import-card {
+      background: linear-gradient(135deg, #2e1065, #1e3a8a);
+      border: 1px solid rgba(167, 139, 250, 0.35); border-radius: 16px;
+      padding: 13px 16px; display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer; margin-bottom: 14px;
+    }
+    .import-left { display: flex; align-items: center; gap: 12px; }
+    .import-icon {
+      width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,0.12);
+      display: flex; align-items: center; justify-content: center; font-size: 20px;
+    }
+    .import-card h3 { margin: 0 0 2px; font-size: 15px; }
+    .import-card p { margin: 0; font-size: 11px; color: #cbd5e1; }
+
+    /* 9:16 Studio Stage with Circular Orbit Buttons */
+    .studio-stage {
+      background: radial-gradient(circle at center, #1e1b4b 0%, #0d0c1d 100%);
+      border: 1px solid var(--border); border-radius: 24px; padding: 14px 8px;
+      margin-bottom: 14px; position: relative;
+    }
+    .orbit-row { display: flex; justify-content: space-around; align-items: center; margin-bottom: 10px; gap: 6px; }
+    .orbit-row.bottom { margin-top: 10px; margin-bottom: 0; }
+    .stage-middle { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .side-orbit { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+
+    /* ប៊ូតុងមូលតូចៗជុំវិញផ្ទាំងចាក់វីដេអូ */
+    .circle-tool {
+      width: 50px; height: 50px; border-radius: 50%;
+      background: rgba(22, 21, 45, 0.95); border: 1.5px solid var(--border);
+      color: #cbd5e1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.45); transition: 0.2s; padding: 2px; text-decoration: none;
+    }
+    .circle-tool.on {
+      border-color: var(--cyan); color: #fff;
+      background: linear-gradient(145deg, rgba(6, 182, 212, 0.28), rgba(124, 58, 237, 0.35));
+      box-shadow: 0 0 12px rgba(6, 182, 212, 0.45);
+    }
+    .circle-tool .ic { font-size: 16px; line-height: 1; }
+    .circle-tool .lb { font-size: 8.5px; font-weight: 700; margin-top: 2px; text-align: center; line-height: 1.05; }
+
+    /* ផ្ទាំងចាក់វីដេអូទម្រង់ 9:16 */
+    .phone-916 {
+      width: 215px; aspect-ratio: 9 / 16;
+      background: #000; border-radius: 20px;
+      border: 2px solid #3b3675; overflow: hidden; position: relative;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.75);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .phone-916 video { width: 100%; height: 100%; object-fit: cover; display: none; }
+    .placeholder-916 { text-align: center; padding: 12px; cursor: pointer; color: #cbd5e1; }
+    .placeholder-916 .plus-circle {
+      width: 52px; height: 52px; border-radius: 50%; margin: 0 auto 8px;
+      background: linear-gradient(135deg, #06b6d4, #7c3aed);
+      display: flex; align-items: center; justify-content: center; font-size: 26px; color: #fff;
+    }
+
+    /* Live Overlays on 9:16 Screen */
+    .preview-top-title {
+      position: absolute; top: 12px; left: 8px; right: 8px;
+      text-align: center; color: #facc15; font-size: 12px; font-weight: 800;
+      text-shadow: 0 2px 4px #000, 0 0 6px #000; pointer-events: none; z-index: 5;
+    }
+    .preview-blur-zone {
+      position: absolute; bottom: 26px; left: 10px; right: 10px; height: 34px;
+      background: rgba(255, 255, 255, 0.16); backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px); border-radius: 6px;
+      border: 1px dashed rgba(6, 182, 212, 0.75);
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none; z-index: 5;
+    }
+    .preview-khmer-sub {
+      color: #fff; font-size: 11px; font-weight: 700;
+      text-shadow: 0 1px 3px #000, 0 0 4px #000; text-align: center; padding: 0 4px;
+    }
+
+    /* Cards & Controls */
+    .section-title { font-size: 11.5px; font-weight: 700; color: var(--muted); letter-spacing: 0.5px; margin: 14px 0 8px; text-transform: uppercase; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+    .empty-box { text-align: center; padding: 28px 14px; color: var(--muted); }
+    label { display: block; font-size: 12.5px; font-weight: 600; color: #cbd5e1; margin-bottom: 5px; }
+    input[type="text"], select, textarea {
+      width: 100%; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 12px; padding: 11px; color: #fff; font-size: 13.5px; margin-bottom: 10px;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--purple-light); margin: 6px 0 12px; }
+    .btn {
+      width: 100%; padding: 13px; border: none; border-radius: 14px; font-size: 15px;
+      font-weight: 700; cursor: pointer; color: #fff; display: block; text-align: center; text-decoration: none;
+    }
+    .btn-primary { background: linear-gradient(135deg, #7c3aed, #2563eb); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-success { background: var(--success); margin-top: 8px; }
+    .btn-outline { background: var(--card-2); border: 1px solid var(--border); color: var(--purple-light); margin-top: 8px; }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+
+    /* Progress Bar */
+    .prog-wrap { background: var(--bg); border: 1px solid var(--cyan); border-radius: 14px; padding: 12px; margin-top: 10px; display: none; }
+    .prog-top { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; margin-bottom: 6px; }
+    .bar { width: 100%; height: 18px; background: #262447; border-radius: 9px; overflow: hidden; }
+    .bar-in { height: 100%; width: 0%; background: linear-gradient(90deg, #06b6d4, #7c3aed); transition: width 0.3s; font-size: 11px; text-align: center; line-height: 18px; font-weight: 700; }
+
+    .part-row, .key-item {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--bg); padding: 10px 12px; border-radius: 12px;
+      border: 1px solid var(--border); margin-bottom: 8px;
+    }
+    .mini-btn { padding: 6px 10px; border-radius: 8px; border: none; font-size: 11.5px; font-weight: 700; cursor: pointer; color: #fff; text-decoration: none; }
+    .row-between { display: flex; justify-content: space-between; align-items: center; }
+    .switch { width: 42px; height: 22px; accent-color: var(--purple-light); }
+    .view { display: none; }
+    .view.active { display: block; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- Top Bar with 9:16 Logo -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo-916">
+        <span>9:16</span>
+        <span>PRO</span>
+      </div>
+      <div class="brand-text">
+        <h1>Nice One Dubber</h1>
+        <p>បកប្រែ បិទព្រិល & បញ្ចូលសំឡេងខ្មែរ 9:16</p>
+      </div>
+    </div>
+    <button class="icon-btn" onclick="switchView('settings')">⚙️</button>
+  </div>
+
+  <!-- Navigation Tabs -->
+  <div class="tabs" id="mainTabs">
+    <div class="tab active" id="tab-projects" onclick="switchView('projects')">
+      <span class="tab-icon">📁</span>
+      <span class="tab-label">Projects</span>
+    </div>
+    <div class="tab" id="tab-split" onclick="switchView('split')">
+      <span class="tab-icon" id="splitBadge">✂️</span>
+      <span class="tab-label">Split</span>
+    </div>
+    <div class="tab" id="tab-batch" onclick="switchView('batch')">
+      <span class="pro-pill">PRO</span>
+      <span class="tab-icon">📚</span>
+      <span class="tab-label">Batch</span>
+    </div>
+  </div>
+
+  <!-- VIEW 1: PROJECTS & 9:16 STUDIO -->
+  <div class="view active" id="view-projects">
+    <div class="import-card" onclick="document.getElementById('dubFileInput').click()">
+      <div class="import-left">
+        <div class="import-icon">🎬</div>
+        <div>
+          <h3>Import a video</h3>
+          <p>Start a new dub from your gallery</p>
+        </div>
+      </div>
+      <span style="font-size:20px;">›</span>
+    </div>
+    <input type="file" id="dubFileInput" accept="video/*" style="display:none" onchange="handleNewVideoSelect(event)">
+
+    <!-- 9:16 Studio Stage with Circular Orbit Buttons -->
+    <div class="studio-stage">
+      <!-- ប៊ូតុងមូលខាងលើ -->
+      <div class="orbit-row">
+        <button class="circle-tool on" id="btn-autoTitle" onclick="toggleTool('autoTitle')">
+          <span class="ic">👑</span>
+          <span class="lb">ចំណងជើង</span>
+        </button>
+        <button class="circle-tool" onclick="document.getElementById('dubFileInput').click()">
+          <span class="ic">📂</span>
+          <span class="lb">រើសវីដេអូ</span>
+        </button>
+        <button class="circle-tool on" id="btn-autoBlur" onclick="toggleTool('autoBlur')">
+          <span class="ic">🌫️</span>
+          <span class="lb">បិទព្រិល</span>
+        </button>
+      </div>
+
+      <!-- ជួរកណ្តាល៖ ប៊ូតុងមូលឆ្វេង + ផ្ទាំងវីដេអូ 9:16 + ប៊ូតុងមូលស្តាំ -->
+      <div class="stage-middle">
+        <div class="side-orbit">
+          <button class="circle-tool on" id="btn-voiceMode" onclick="cycleVoiceMode()">
+            <span class="ic" id="voiceIcon">👫</span>
+            <span class="lb" id="voiceLabel">ប្រុស+ស្រី</span>
+          </button>
+          <button class="circle-tool on" id="btn-burnSub" onclick="toggleTool('burnSub')">
+            <span class="ic">🇰🇭</span>
+            <span class="lb">អក្សរខ្មែរ</span>
+          </button>
+          <button class="circle-tool" onclick="cycleBlurSize()">
+            <span class="ic">📏</span>
+            <span class="lb" id="blurSizeLabel">ព្រិល:Auto</span>
+          </button>
+        </div>
+
+        <!-- ផ្ទាំងចាក់វីដេអូទម្រង់ 9:16 -->
+        <div class="phone-916">
+          <div class="preview-top-title" id="liveTopTitle">ចំណងជើងរឿងស្វ័យប្រវត្តិ</div>
+          <video id="dubPreview" controls playsinline></video>
+          <div class="placeholder-916" id="placeholder916" onclick="document.getElementById('dubFileInput').click()">
+            <div class="plus-circle">+</div>
+            <strong style="font-size:13px; display:block;">ដាក់វីដេអូ 9:16</strong>
+            <span style="font-size:10px; color:#94a3b8;">ចុចទីនេះដើម្បីជ្រើសរើស</span>
+          </div>
+          <div class="preview-blur-zone" id="liveBlurZone">
+            <span class="preview-khmer-sub" id="liveKhmerSub">អក្សរខ្មែរជំនួសលើអក្សរបរទេស</span>
+          </div>
+        </div>
+
+        <div class="side-orbit">
+          <button class="circle-tool" onclick="switchView('split')">
+            <span class="ic">✂️</span>
+            <span class="lb">កាត់ភាគ</span>
+          </button>
+          <button class="circle-tool" onclick="switchView('batch')">
+            <span class="ic">📚</span>
+            <span class="lb">Batch</span>
+          </button>
+          <button class="circle-tool" onclick="switchView('settings')">
+            <span class="ic">🔑</span>
+            <span class="lb">API Key</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ប៊ូតុងមូលខាងក្រោម -->
+      <div class="orbit-row bottom">
+        <button class="circle-tool" id="btn-dlSrtCircle" onclick="downloadSrtFile()">
+          <span class="ic">📝</span>
+          <span class="lb">ទាញ SRT</span>
+        </button>
+        <button class="circle-tool on" style="width:58px; height:58px; border-color:#facc15;" onclick="startDubbing()">
+          <span class="ic">🚀</span>
+          <span class="lb">ចាប់ផ្តើម</span>
+        </button>
+        <a class="circle-tool" id="btn-dlMp4Circle" href="#" download>
+          <span class="ic">⬇️</span>
+          <span class="lb">ទាញ MP4</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Title & Controls Card -->
+    <div class="card">
+      <div style="font-size:12px; color:#a78bfa; font-weight:700; margin-bottom:8px;" id="selectedFileName">មិនទាន់ជ្រើសរើសវីដេអូនៅឡើយទេ</div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <div style="flex:1;">
+          <label>👑 ចំណងជើងរឿងខាងលើ (ទុកទទេឱ្យ AI ដាក់ស្វ័យប្រវត្តិ)</label>
+          <input type="text" id="customTitleInput" placeholder="ឧទាហរណ៍៖ កូនប្រសារក្រីក្រក្លាយជាសេដ្ឋី..." oninput="updateLiveTitlePreview()">
+        </div>
+        <div>
+          <label>ពណ៌</label>
+          <input type="color" id="titleColorInput" value="#facc15" onchange="updateLiveTitlePreview()" style="width:46px; height:42px; padding:2px; border-radius:10px; border:1px solid var(--border); background:var(--bg); margin-bottom:10px;">
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="startDubBtn" onclick="startDubbing()">🚀 ចាប់ផ្តើមបកប្រែ បិទព្រិល & បញ្ចូលសំឡេងខ្មែរ</button>
+
+      <div class="prog-wrap" id="dubProgBox">
+        <div class="prog-top">
+          <span id="dubStatus">កំពុងរៀបចំ...</span>
+          <span id="dubPercent" style="color:#06b6d4;">0%</span>
+        </div>
+        <div class="bar"><div class="bar-in" id="dubBar">0%</div></div>
+        <div id="dubError" style="color:#f87171; font-size:12px; margin-top:8px; display:none;"></div>
+      </div>
+
+      <div id="dubResultBox" style="display:none; margin-top:10px;">
+        <a id="dubVideoDownload" class="btn btn-success" href="#" download>🎬 ទាញយកវីដេអូ 9:16 សំឡេងខ្មែរ (MP4)</a>
+        <textarea id="dubSrtText" style="height:120px; margin-top:8px;" readonly></textarea>
+        <button class="btn btn-outline" onclick="downloadSrtFile()">⬇️ ទាញយកឯកសារ .SRT</button>
+      </div>
+    </div>
+
+    <div class="section-title">RECENT PROJECTS</div>
+    <div id="recentProjectsList">
+      <div class="card empty-box">
+        <strong style="color:#fff; display:block; margin-bottom:4px;">No projects yet</strong>
+        <span style="font-size:12px;">Import a video and it will appear here, so you can come back to it later without starting again.</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 2: SPLIT VIDEO LIBRARY (១-២ ម៉ោង) -->
+  <div class="view" id="view-split">
+    <div class="card">
+      <h3 style="margin:0 0 6px; font-size:16px;">✂️ Split Video Library (១-២ ម៉ោង)</h3>
+      <p style="margin:0 0 10px; font-size:12px; color:var(--muted);">កាត់វីដេអូវែងជាភាគតូចៗដោយរក្សាគុណភាពដើម ដើម្បីងាយស្រួលបកប្រែម្តងមួយភាគៗ</p>
+      <label>កំណត់រយៈពេលក្នុង ១ ភាគ</label>
+      <select id="splitMinutes">
+        <option value="5">៥ នាទី / ១ ភាគ (ណែនាំសម្រាប់ Free Server)</option>
+        <option value="10" selected>១០ នាទី / ១ ភាគ (ដូចក្នុងវីដេអូ ១២ ភាគ)</option>
+        <option value="15">១៥ នាទី / ១ ភាគ</option>
+      </select>
+      <input type="file" id="splitFileInput" accept="video/*" style="display:none" onchange="startSplitVideo(event)">
+      <button class="btn btn-primary" id="splitUploadBtn" onclick="document.getElementById('splitFileInput').click()">✂️ ជ្រើសរើសវីដេអូវែង (១-២ ម៉ោង) ដើម្បីកាត់</button>
+
+      <div class="prog-wrap" id="splitProgBox">
+        <div class="prog-top">
+          <span id="splitStatus">កំពុងកាត់វីដេអូ...</span>
+          <span id="splitPercent" style="color:#06b6d4;">0%</span>
+        </div>
+        <div class="bar"><div class="bar-in" id="splitBar">0%</div></div>
+      </div>
+    </div>
+
+    <div class="row-between">
+      <div class="section-title" id="splitSummaryTitle">SPLIT VIDEO LIBRARY</div>
+      <button class="mini-btn" style="background:#ef4444;" onclick="clearSplitLibrary()">Clean All</button>
+    </div>
+    <div id="splitPartsContainer"></div>
+  </div>
+    <!-- VIEW 3: BATCH QUEUE -->
+  <div class="view" id="view-batch">
+    <div class="card" style="background: linear-gradient(135deg, #311042, #1e1b4b);">
+      <h3 style="margin:0 0 6px; font-size:16px;">📚 Batch Auto-Dubbing (PRO)</h3>
+      <p style="margin:0 0 10px; font-size:12px; color:#cbd5e1;">បកប្រែ បិទព្រិល និងបញ្ចូលសំឡេងខ្មែរគ្រប់ភាគតគ្នាដោយស្វ័យប្រវត្តិរហូតដល់ចប់ ១០០%</p>
+      <button class="btn btn-primary" id="startBatchBtn" onclick="startBatchProcessing()">▶️ ចាប់ផ្តើមបកប្រែភាគទាំងអស់តគ្នា</button>
+    </div>
+    <div id="batchQueueList"></div>
+  </div>
+
+  <!-- VIEW 4: SETTINGS -->
+  <div class="view" id="view-settings">
+    <div class="row-between" style="margin-bottom:12px;">
+      <button class="icon-btn" onclick="switchView('projects')">←</button>
+      <h2 style="margin:0; font-size:18px;">Settings</h2>
+      <div style="width:40px;"></div>
+    </div>
+
+    <div class="section-title">AI ENGINES</div>
+    <div class="card">
+      <label>Transcription Engine</label>
+      <select id="transEngine" onchange="saveSettings()">
+        <option value="gemini">Google Gemini AI (Default)</option>
+      </select>
+      <label>Translation Engine</label>
+      <select id="transLangEngine" onchange="saveSettings()">
+        <option value="gemini">Google Gemini AI (Direct)</option>
+      </select>
+      <div class="row-between">
+        <div>
+          <strong style="font-size:13.5px;">Auto-fallback Between AI Engines</strong>
+          <div style="font-size:11px; color:var(--muted);">ប្តូរ API Key ស្វ័យប្រវត្តិពេលអស់កូតា</div>
+        </div>
+        <input type="checkbox" class="switch" checked disabled>
+      </div>
+    </div>
+
+    <div class="section-title">GEMINI API KEYS</div>
+    <div class="card">
+      <p style="margin:0 0 10px; font-size:12px; color:var(--muted);">Keys are free from aistudio.google.com. Add more than one and the app moves to the next when a key hits its quota.</p>
+      <div id="apiKeysList"></div>
+      <div style="display:flex; gap:8px; margin-top:8px;">
+        <input type="text" id="newApiKeyInput" placeholder="បិទភ្ជាប់ API Key ថ្មី..." style="margin:0;">
+        <button class="mini-btn" style="background:#7c3aed; padding:0 16px;" onclick="addApiKey()">+ Add a key</button>
+      </div>
+
+      <label style="margin-top:12px;">Model</label>
+      <select id="geminiModel" onchange="saveSettings()">
+        <option value="gemini-2.5-flash">gemini-2.5-flash (ណែនាំ - ច្បាស់បំផុត)</option>
+        <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (Free: 15 RPM, 500 req/day)</option>
+      </select>
+    </div>
+
+    <div class="section-title">LANGUAGES & VOICES</div>
+    <div class="card">
+      <label>Dub into</label>
+      <select id="targetLang" onchange="saveSettings()">
+        <option value="Khmer">Khmer (ភាសាខ្មែរ)</option>
+        <option value="English">English</option>
+      </select>
+
+      <label>Female voice</label>
+      <select id="femaleVoice" onchange="saveSettings()">
+        <option value="km-KH-SreymomNeural">km-KH-SreymomNeural</option>
+      </select>
+
+      <label>Male voice</label>
+      <select id="maleVoice" onchange="saveSettings()">
+        <option value="km-KH-PisethNeural">km-KH-PisethNeural</option>
+      </select>
+
+      <div class="row-between">
+        <label style="margin:0;">Speed up to fit</label>
+        <span id="speedLabel" style="color:#a78bfa; font-weight:700;">1.25x</span>
+      </div>
+      <input type="range" id="speedRange" min="1.0" max="2.0" step="0.25" value="1.25" oninput="updateSpeedLabel()">
+
+      <label>ទំហំអក្សរខ្មែរជំនួសលើតំបន់ព្រិល</label>
+      <select id="subFontSize" onchange="saveSettings()">
+        <option value="26">តូចល្មម (26px)</option>
+        <option value="30" selected>មធ្យមច្បាស់ (30px)</option>
+        <option value="36">ធំច្បាស់ (36px)</option>
+      </select>
+    </div>
+
+    <div class="section-title">EXPORT & STORAGE</div>
+    <div class="card">
+      <label>Default export quality</label>
+      <select id="exportQuality" onchange="saveSettings()">
+        <option value="source">Source Quality (720x1280 9:16 • Faster)</option>
+        <option value="720p">720p (H.264 • smaller file)</option>
+      </select>
+
+      <button class="btn btn-outline" style="margin-bottom:12px;" onclick="downloadSrtFile()">📝 Export subtitles as .srt</button>
+
+      <div class="row-between">
+        <div>
+          <strong style="font-size:14px;">Temporary files</strong>
+          <div style="font-size:12px; color:var(--muted);" id="storageSizeText">Saved app data: ...</div>
+        </div>
+        <button class="btn btn-danger" style="width:auto; padding:8px 14px; font-size:12.5px;" onclick="cleanServerStorage()">🗑️ Clean temporary files</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // បង្កើត Logo កម្មវិធីទម្រង់ 9:16 សម្រាប់ដំឡើងលើអេក្រង់ទូរស័ព្ទ
+  (function initPWA916() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#0d0c1d';
+    ctx.fillRect(0, 0, 512, 512);
+    const g = ctx.createLinearGradient(136, 40, 376, 472);
+    g.addColorStop(0, '#06b6d4'); g.addColorStop(0.5, '#7c3aed'); g.addColorStop(1, '#ec4899');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.roundRect(136, 40, 240, 432, 42); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 8; ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 82px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('9:16', 256, 225);
+    ctx.font = 'bold 46px sans-serif';
+    ctx.fillText('DUB PRO', 256, 315);
+
+    const url = c.toDataURL('image/png');
+    document.getElementById('app-icon').href = url;
+    document.getElementById('apple-icon').href = url;
+    const manifest = {
+      name: "Nice One Dubber 9:16 Pro", short_name: "Dubber 9:16",
+      start_url: window.location.href, display: "standalone",
+      background_color: "#0d0c1d", theme_color: "#0d0c1d",
+      icons: [{ src: url, sizes: "512x512", type: "image/png" }]
+    };
+    document.getElementById('pwa-manifest').href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/json' }));
+  })();
+
+  let state = {
+    apiKeys: JSON.parse(localStorage.getItem('nd_api_keys') || '[]'),
+    model: localStorage.getItem('nd_model') || 'gemini-2.5-flash',
+    targetLang: localStorage.getItem('nd_lang') || 'Khmer',
+    femaleVoice: localStorage.getItem('nd_fvoice') || 'km-KH-SreymomNeural',
+    maleVoice: localStorage.getItem('nd_mvoice') || 'km-KH-PisethNeural',
+    speed: localStorage.getItem('nd_speed') || '1.25',
+    quality: localStorage.getItem('nd_quality') || 'source',
+    subFontSize: localStorage.getItem('nd_fsize') || '30',
+    splitParts: JSON.parse(localStorage.getItem('nd_split_parts') || '[]'),
+    recentProjects: JSON.parse(localStorage.getItem('nd_recent') || '[]'),
+    autoTitle: true,
+    autoBlur: true,
+    burnSub: true,
+    voiceMode: 'dual',
+    blurSize: 'auto'
+  };
+
+  const oldKey = localStorage.getItem('gemini_api_key');
+  if (oldKey && !state.apiKeys.includes(oldKey)) {
+    state.apiKeys.push(oldKey);
+    localStorage.setItem('nd_api_keys', JSON.stringify(state.apiKeys));
+  }
+
+  let selectedLocalFile = null;
+  let selectedServerPath = null;
+
+  function toggleTool(key) {
+    state[key] = !state[key];
+    document.getElementById('btn-' + key).classList.toggle('on', state[key]);
+    if (key === 'autoTitle') document.getElementById('liveTopTitle').style.display = state.autoTitle ? 'block' : 'none';
+    if (key === 'autoBlur') document.getElementById('liveBlurZone').style.background = state.autoBlur ? 'rgba(255,255,255,0.16)' : 'transparent';
+    if (key === 'burnSub') document.getElementById('liveKhmerSub').style.display = state.burnSub ? 'block' : 'none';
+  }
+
+  const voiceModes = [
+    { id: 'dual', icon: '👫', label: 'ប្រុស+ស្រី' },
+    { id: 'female', icon: '👩', label: 'សំឡេងស្រី' },
+    { id: 'male', icon: '👨', label: 'សំឡេងប្រុស' },
+    { id: 'srt_only', icon: '📝', label: 'តែអក្សរ' }
+  ];
+  let voiceIdx = 0;
+  function cycleVoiceMode() {
+    voiceIdx = (voiceIdx + 1) % voiceModes.length;
+    const m = voiceModes[voiceIdx];
+    state.voiceMode = m.id;
+    document.getElementById('voiceIcon').innerText = m.icon;
+    document.getElementById('voiceLabel').innerText = m.label;
+  }
+
+  const blurSizes = [
+    { id: 'auto', label: 'ព្រិល:Auto', h: '34px' },
+    { id: 'small', label: 'ព្រិល:តូច', h: '24px' },
+    { id: 'medium', label: 'ព្រិល:មធ្យម', h: '36px' },
+    { id: 'large', label: 'ព្រិល:ធំ', h: '48px' }
+  ];
+  let blurIdx = 0;
+  function cycleBlurSize() {
+    blurIdx = (blurIdx + 1) % blurSizes.length;
+    const b = blurSizes[blurIdx];
+    state.blurSize = b.id;
+    document.getElementById('blurSizeLabel').innerText = b.label;
+    document.getElementById('liveBlurZone').style.height = b.h;
+  }
+
+  function updateLiveTitlePreview() {
+    const val = document.getElementById('customTitleInput').value.trim();
+    const col = document.getElementById('titleColorInput').value;
+    const el = document.getElementById('liveTopTitle');
+    el.innerText = val || 'ចំណងជើងរឿងស្វ័យប្រវត្តិ';
+    el.style.color = col;
+  }
+
+  function switchView(name) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('view-' + name).classList.add('active');
+    const tab = document.getElementById('tab-' + name);
+    if (tab) tab.classList.add('active');
+    document.getElementById('mainTabs').style.display = name === 'settings' ? 'none' : 'grid';
+
+    if (name === 'settings') { renderApiKeys(); checkStorage(); }
+    if (name === 'split') renderSplitParts();
+    if (name === 'batch') renderBatchList();
+    if (name === 'projects') renderRecentProjects();
+  }
+
+  function renderApiKeys() {
+    const list = document.getElementById('apiKeysList');
+    if (state.apiKeys.length === 0) {
+      list.innerHTML = '<div style="font-size:12px; color:#f87171;">មិនទាន់មាន API Key ទេ!</div>';
+      return;
+    }
+    list.innerHTML = state.apiKeys.map((k, idx) => `
+      <div class="key-item">
+        <span>🔑 ••••${k.slice(-6)}</span>
+        <button style="background:none;border:none;color:#f87171;cursor:pointer;" onclick="removeApiKey(${idx})">✕</button>
+      </div>
+    `).join('');
+  }
+
+  function addApiKey() {
+    const inp = document.getElementById('newApiKeyInput');
+    if (!inp.value.trim()) return;
+    state.apiKeys.push(inp.value.trim());
+    localStorage.setItem('nd_api_keys', JSON.stringify(state.apiKeys));
+    inp.value = '';
+    renderApiKeys();
+  }
+
+  function removeApiKey(idx) {
+    state.apiKeys.splice(idx, 1);
+    localStorage.setItem('nd_api_keys', JSON.stringify(state.apiKeys));
+    renderApiKeys();
+  }
+
+  function updateSpeedLabel() {
+    const v = document.getElementById('speedRange').value;
+    document.getElementById('speedLabel').innerText = parseFloat(v).toFixed(2) + 'x';
+    saveSettings();
+  }
+
+  function saveSettings() {
+    state.model = document.getElementById('geminiModel').value;
+    state.targetLang = document.getElementById('targetLang').value;
+    state.femaleVoice = document.getElementById('femaleVoice').value;
+    state.maleVoice = document.getElementById('maleVoice').value;
+    state.speed = document.getElementById('speedRange').value;
+    state.quality = document.getElementById('exportQuality').value;
+    state.subFontSize = document.getElementById('subFontSize').value;
+
+    localStorage.setItem('nd_model', state.model);
+    localStorage.setItem('nd_lang', state.targetLang);
+    localStorage.setItem('nd_fvoice', state.femaleVoice);
+    localStorage.setItem('nd_mvoice', state.maleVoice);
+    localStorage.setItem('nd_speed', state.speed);
+    localStorage.setItem('nd_quality', state.quality);
+    localStorage.setItem('nd_fsize', state.subFontSize);
+  }
+
+  document.getElementById('geminiModel').value = state.model;
+  document.getElementById('targetLang').value = state.targetLang;
+  document.getElementById('speedRange').value = state.speed;
+  document.getElementById('speedLabel').innerText = parseFloat(state.speed).toFixed(2) + 'x';
+  document.getElementById('exportQuality').value = state.quality;
+  document.getElementById('subFontSize').value = state.subFontSize;
+
+  function handleNewVideoSelect(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    selectedLocalFile = file;
+    selectedServerPath = null;
+    document.getElementById('selectedFileName').innerText = '🎬 ' + file.name;
+    document.getElementById('placeholder916').style.display = 'none';
+    const prev = document.getElementById('dubPreview');
+    prev.src = URL.createObjectURL(file);
+    prev.style.display = 'block';
+    document.getElementById('dubResultBox').style.display = 'none';
+  }
+
+  function dubFromSplitPart(idx) {
+    const part = state.splitParts[idx];
+    if (!part) return;
+    selectedLocalFile = null;
+    selectedServerPath = part.serverPath;
+    switchView('projects');
+    document.getElementById('selectedFileName').innerText = `✂️ ភាគទី ${part.index}: ${part.name} (${part.sizeMB} MB)`;
+    document.getElementById('dubPreview').style.display = 'none';
+    document.getElementById('placeholder916').style.display = 'block';
+  }
+
+  function startDubbing() {
+    if (!selectedLocalFile && !selectedServerPath) return alert('សូមចុចរើសវីដេអូជាមុនសិនបង!');
+    if (state.apiKeys.length === 0) {
+      alert('សូមដាក់ Gemini API Key ក្នុង Settings ជាមុនសិន!');
+      return switchView('settings');
+    }
+
+    const btn = document.getElementById('startDubBtn');
+    const progBox = document.getElementById('dubProgBox');
+    const errBox = document.getElementById('dubError');
+    btn.disabled = true;
+    progBox.style.display = 'block';
+    errBox.style.display = 'none';
+    document.getElementById('dubResultBox').style.display = 'none';
+    setProg('dub', 5, 'កំពុងបញ្ជូនទៅ Server...');
+
+    const fd = new FormData();
+    if (selectedLocalFile) fd.append('video', selectedLocalFile);
+    if (selectedServerPath) fd.append('serverPath', selectedServerPath);
+    fd.append('apiKeys', JSON.stringify(state.apiKeys));
+    fd.append('model', state.model);
+    fd.append('targetLang', state.targetLang);
+    fd.append('voiceMode', state.voiceMode);
+    fd.append('femaleVoice', state.femaleVoice);
+    fd.append('maleVoice', state.maleVoice);
+    fd.append('speedFactor', state.speed);
+    fd.append('quality', state.quality);
+    fd.append('autoBlur', state.autoBlur);
+    fd.append('blurHeightMode', state.blurSize);
+    fd.append('burnSub', state.burnSub);
+    fd.append('autoTitle', state.autoTitle);
+    fd.append('customTitle', document.getElementById('customTitleInput').value.trim());
+    fd.append('titleColor', document.getElementById('titleColorInput').value);
+    fd.append('subFontSize', state.subFontSize);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/nd-api/dub', true);
+    xhr.upload.onprogress = e => {
+      if (e.lengthComputable) setProg('dub', (e.loaded / e.total) * 15, 'កំពុងបញ្ជូនវីដេអូ...');
+    };
+    xhr.onload = () => {
+      try {
+        const res = JSON.parse(xhr.responseText);
+        if (!res.success) throw new Error(res.error);
+        pollTask(res.dubId, 'dub', job => {
+          btn.disabled = false;
+          if (job.error) {
+            errBox.innerText = '❌ ' + job.error;
+            errBox.style.display = 'block';
+          } else {
+            if (job.detectedTitle) document.getElementById('liveTopTitle').innerText = job.detectedTitle;
+            document.getElementById('dubResultBox').style.display = 'block';
+            const dl = document.getElementById('dubVideoDownload');
+            const circleMp4 = document.getElementById('btn-dlMp4Circle');
+            if (job.videoUrl) {
+              dl.href = job.videoUrl; dl.style.display = 'block';
+              circleMp4.href = job.videoUrl; circleMp4.classList.add('on');
+            }
+            document.getElementById('dubSrtText').value = job.srt;
+            document.getElementById('btn-dlSrtCircle').classList.add('on');
+
+            state.recentProjects.unshift({
+              name: document.getElementById('selectedFileName').innerText,
+              videoUrl: job.videoUrl,
+              srt: job.srt,
+              date: new Date().toLocaleTimeString()
+            });
+            localStorage.setItem('nd_recent', JSON.stringify(state.recentProjects.slice(0, 15)));
+            renderRecentProjects();
+          }
+        });
+      } catch (err) {
+        errBox.innerText = '❌ ' + err.message;
+        errBox.style.display = 'block';
+        btn.disabled = false;
+      }
+    };
+    xhr.send(fd);
+  }
+
+  function renderRecentProjects() {
+    const box = document.getElementById('recentProjectsList');
+    if (state.recentProjects.length === 0) return;
+    box.innerHTML = state.recentProjects.map(p => `
+      <div class="card">
+        <div class="row-between">
+          <div>
+            <strong style="font-size:13.5px;">${p.name}</strong>
+            <div style="font-size:11px; color:var(--muted);">រួចរាល់ម៉ោង ${p.date}</div>
+          </div>
+          ${p.videoUrl ? `<a href="${p.videoUrl}" download class="mini-btn" style="background:#10b981;">⬇️ MP4</a>` : ''}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function startSplitVideo(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const btn = document.getElementById('splitUploadBtn');
+    const prog = document.getElementById('splitProgBox');
+    btn.disabled = true;
+    prog.style.display = 'block';
+    setProg('split', 5, 'កំពុងបញ្ជូនវីដេអូវែងទៅកាត់...');
+
+    const fd = new FormData();
+    fd.append('video', file);
+    fd.append('splitMinutes', document.getElementById('splitMinutes').value);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/nd-api/split', true);
+    xhr.upload.onprogress = ev => {
+      if (ev.lengthComputable) setProg('split', (ev.loaded / ev.total) * 15, 'កំពុងបញ្ជូនវីដេអូ...');
+    };
+    xhr.onload = () => {
+      const data = JSON.parse(xhr.responseText);
+      if (!data.success) { alert(data.error); btn.disabled = false; return; }
+      pollTask(data.splitId, 'split', job => {
+        btn.disabled = false;
+        if (job.error) return alert('Error: ' + job.error);
+        state.splitParts = job.parts;
+        localStorage.setItem('nd_split_parts', JSON.stringify(state.splitParts));
+        renderSplitParts();
+      });
+    };
+    xhr.send(fd);
+  }
+
+  function renderSplitParts() {
+    const box = document.getElementById('splitPartsContainer');
+    document.getElementById('splitBadge').innerText = state.splitParts.length > 0 ? `✂️ ${state.splitParts.length}` : '✂️';
+    if (state.splitParts.length === 0) {
+      box.innerHTML = '<div class="card empty-box">មិនទាន់មានវីដេអូដែលបានកាត់នៅឡើយទេ</div>';
+      return;
+    }
+    box.innerHTML = state.splitParts.map((p, idx) => `
+      <div class="part-row">
+        <div>
+          <strong style="font-size:13.5px;">ភាគទី ${p.index} (${p.name})</strong>
+          <div style="font-size:11px;color:#94a3b8;">ទំហំ៖ ${p.sizeMB} MB</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="mini-btn" style="background:#7c3aed;" onclick="dubFromSplitPart(${idx})">🎙️ ធ្វើ 9:16</button>
+          <a class="mini-btn" style="background:#0284c7;" href="${p.downloadUrl}" download>⬇️</a>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function clearSplitLibrary() {
+    state.splitParts = [];
+    localStorage.removeItem('nd_split_parts');
+    renderSplitParts();
+  }
+
+  function renderBatchList() {
+    const box = document.getElementById('batchQueueList');
+    if (state.splitParts.length === 0) {
+      box.innerHTML = '<div class="card empty-box">សូមកាត់វីដេអូវែងនៅក្នុងផ្ទាំង <b>Split</b> ជាមុនសិន ដើម្បីប្រើ Batch!</div>';
+      return;
+    }
+    box.innerHTML = state.splitParts.map((p, i) => `
+      <div class="part-row">
+        <div>
+                    <strong style="font-size:13.5px;">ភាគទី ${p.index} - ${p.name}</strong>
+          <div id="batch-status-${i}" style="font-size:11px;color:#94a3b8;">រង់ចាំ...</div>
+        </div>
+        <div id="batch-dl-${i}"></div>
+      </div>
+    `).join('');
+  }
+
+  async function startBatchProcessing() {
+    if (state.splitParts.length === 0) return alert('មិនមានភាគវីដេអូក្នុង Split Library ទេ!');
+    if (state.apiKeys.length === 0) { alert('សូមដាក់ API Key ជាមុនសិន!'); return switchView('settings'); }
+    const btn = document.getElementById('startBatchBtn');
+    btn.disabled = true;
+
+    for (let i = 0; i < state.splitParts.length; i++) {
+      const part = state.splitParts[i];
+      const stEl = document.getElementById(`batch-status-${i}`);
+      stEl.innerText = '⏳ កំពុងបកប្រែ បិទព្រិល & បញ្ចូលសំឡេង...';
+      stEl.style.color = '#06b6d4';
+
+      const fd = new FormData();
+      fd.append('serverPath', part.serverPath);
+      fd.append('apiKeys', JSON.stringify(state.apiKeys));
+      fd.append('model', state.model);
+      fd.append('targetLang', state.targetLang);
+      fd.append('voiceMode', state.voiceMode);
+      fd.append('femaleVoice', state.femaleVoice);
+      fd.append('maleVoice', state.maleVoice);
+      fd.append('speedFactor', state.speed);
+      fd.append('quality', state.quality);
+      fd.append('autoBlur', state.autoBlur);
+      fd.append('blurHeightMode', state.blurSize);
+      fd.append('burnSub', state.burnSub);
+      fd.append('autoTitle', state.autoTitle);
+      fd.append('titleColor', document.getElementById('titleColorInput').value);
+      fd.append('subFontSize', state.subFontSize);
+
+      const res = await fetch('/nd-api/dub', { method: 'POST', body: fd }).then(r => r.json());
+      if (res.success) {
+        await new Promise(resolve => {
+          pollTask(res.dubId, null, job => {
+            if (job.error) { stEl.innerText = '❌ ' + job.error; stEl.style.color = '#f87171'; }
+            else {
+              stEl.innerText = '✅ រួចរាល់ ១០០%'; stEl.style.color = '#10b981';
+              if (job.videoUrl) document.getElementById(`batch-dl-${i}`).innerHTML = `<a href="${job.videoUrl}" download class="mini-btn" style="background:#10b981;">⬇️ MP4</a>`;
+            }
+            resolve();
+          });
+        });
+      }
+    }
+    btn.disabled = false;
+    alert('បកប្រែ Batch គ្រប់ភាគរួចរាល់ ១០០% ហើយបង!');
+  }
+
+  function setProg(prefix, pct, text) {
+    if (!prefix) return;
+    const p = Math.min(100, Math.round(pct));
+    document.getElementById(prefix + 'Bar').style.width = p + '%';
+    document.getElementById(prefix + 'Bar').innerText = p + '%';
+    document.getElementById(prefix + 'Percent').innerText = p + '%';
+    if (text) document.getElementById(prefix + 'Status').innerText = text;
+  }
+
+  function pollTask(taskId, prefix, onDone) {
+    const timer = setInterval(async () => {
+      try {
+        const job = await fetch(`/nd-api/status/${taskId}`).then(r => r.json());
+        setProg(prefix, Math.max(15, job.progress || 15), job.status);
+        if (job.done) { clearInterval(timer); onDone(job); }
+      } catch (e) {}
+    }, 2500);
+  }
+
+  function downloadSrtFile() {
+    const txt = document.getElementById('dubSrtText').value;
+    if (!txt) return alert('មិនទាន់មានឯកសារ SRT នៅឡើយទេ!');
+    const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `NiceDubber916_${Date.now()}.srt`;
+    a.click();
+  }
+
+  async function checkStorage() {
+    const data = await fetch('/nd-api/storage').then(r => r.json());
+    document.getElementById('storageSizeText').innerText = `Saved app data: ${data.mb} MB`;
+  }
+
+  async function cleanServerStorage() {
+    await fetch('/nd-api/clean-storage', { method: 'POST' });
+    clearSplitLibrary();
+    checkStorage();
+    alert('បានសម្អាតឯកសារបណ្តោះអាសន្នរួចរាល់!');
+  }
+
+  renderRecentProjects();
+  renderSplitParts();
+</script>
+</body>
+</html>
