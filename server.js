@@ -626,7 +626,8 @@ async function createDubbedVideo(options) {
       const textFile = path.join(workDir, `khmer-screen-text-${i}.txt`);
       await fs.promises.writeFile(textFile, String(item.text).slice(0, 240), "utf8");
       videoFilters.push(`drawbox=x='${boxX}':y='${boxY}':w='${boxW}':h='${boxH}':color=black@0.88:t=fill:enable='between(t,${start},${end})'`);
-      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:fontcolor=white:fontsize='max(8\\,h*${bh}*0.72)':borderw=0:x='${boxX}+(${boxW}-text_w)/2':y='${boxY}+(${boxH}-text_h)/2':enable='between(t,${start},${end})'`);
+      const textX = `w*${x}`, textY = `h*${y}`, textW = `w*${bw}`, textH = `h*${bh}`;
+      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:fontcolor=white:fontsize='max(8\\,h*${bh}*0.72)':borderw=0:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
     }
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
     if (videoFilters.length) muxArgs.push("-vf", videoFilters.join(","));
