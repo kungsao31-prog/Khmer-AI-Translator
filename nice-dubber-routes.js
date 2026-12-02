@@ -22,8 +22,16 @@ function formatSrtTime(totalSeconds) {
 }
 
 function parseSrtTime(timeStr) {
-  const parts = timeStr.trim().replace(',', '.').split(':');
-  return parseFloat(parts[0]) * 3600 + parseFloat(parts[1]) * 60 + parseFloat(parts[2]);
+  if (!timeStr) return NaN;
+  const cleaned = timeStr.trim().replace(',', '.').replace(/[^\d:.]/g, '');
+  const parts = cleaned.split(':').filter(Boolean);
+  if (parts.length === 3) {
+    return (parseFloat(parts[0]) || 0) * 3600 + (parseFloat(parts[1]) || 0) * 60 + (parseFloat(parts[2]) || 0);
+  }
+  if (parts.length === 2) {
+    return (parseFloat(parts[0]) || 0) * 60 + (parseFloat(parts[1]) || 0);
+  }
+  return NaN;
 }
 
 function parseSrtCues(srtText) {
@@ -31,12 +39,15 @@ function parseSrtCues(srtText) {
   const cues = [];
   for (const block of blocks) {
     const lines = block.split('\n');
-    if (lines.length >= 3 && lines[1].includes('-->')) {
-      const [startStr, endStr] = lines[1].split('-->');
+    const timeLineIdx = lines.findIndex(l => l.includes('-->'));
+    if (timeLineIdx !== -1 && lines.length > timeLineIdx + 1) {
+      const [startStr, endStr] = lines[timeLineIdx].split('-->');
       const start = parseSrtTime(startStr);
       const end = parseSrtTime(endStr);
-      const text = lines.slice(2).join(' ').trim();
-      if (text && end > start) cues.push({ start, end, text });
+      const text = lines.slice(timeLineIdx + 1).join(' ').trim();
+      if (text && Number.isFinite(start) && Number.isFinite(end) && end > start) {
+        cues.push({ start, end, text });
+      }
     }
   }
   return cues;
@@ -48,17 +59,25 @@ function shiftSrtTimestamps(srtText, offsetSeconds, startIndex) {
   const shiftedBlocks = [];
   for (const block of blocks) {
     const lines = block.split('\n');
-    if (lines.length >= 3 && lines[1].includes('-->')) {
-      const [startStr, endStr] = lines[1].split('-->');
-      const newStart = formatSrtTime(parseSrtTime(startStr) + offsetSeconds);
-      const newEnd = formatSrtTime(parseSrtTime(endStr) + offsetSeconds);
-      const text = lines.slice(2).join('\n');
-      shiftedBlocks.push(`${currentIndex}\n${newStart} --> ${newEnd}\n${text}`);
-      currentIndex++;
+    const timeLineIdx = lines.findIndex(l => l.includes('-->'));
+    if (timeLineIdx !== -1 && lines.length > timeLineIdx + 1) {
+      const [startStr, endStr] = lines[timeLineIdx].split('-->');
+      const sVal = parseSrtTime(startStr);
+      const eVal = parseSrtTime(endStr);
+      if (Number.isFinite(sVal) && Number.isFinite(eVal) && eVal > sVal) {
+        const newStart = formatSrtTime(sVal + offsetSeconds);
+        const newEnd = formatSrtTime(eVal + offsetSeconds);
+        const text = lines.slice(timeLineIdx + 1).join('\n').trim();
+        if (text) {
+          shiftedBlocks.push(`${currentIndex}\n${newStart} --> ${newEnd}\n${text}`);
+          currentIndex++;
+        }
+      }
     }
   }
   return { text: shiftedBlocks.join('\n\n'), nextIndex: currentIndex };
 }
+
 
 // ហៅ Gemini ដោយគាំទ្រ Multi-Key Auto-Fallback (ទាំងសំឡេង និងរូបភាព OCR)
 async function callGeminiWithFallback(apiKeys, modelName, parts) {
@@ -102,11 +121,13 @@ async function detectForeignSubtitleAndTitle(inputVideo, workDir, apiKeys, model
   try {
     await execPromise(`ffmpeg -y -ss 00:00:03 -i "${inputVideo}" -vframes 1 -q:v 4 "${sampleImg}"`);
     if (!fs.existsSync(sampleImg)) {
-      return { hasSub: true, yPct: 78, hPct: 11, title: customTitle || 'រឿងខ្លីអប់រំជីវិត' };
+      return { hasSub: true, yPct: 70, hPct: 14, title: customTitle || 'រឿងខ្លីអប់រំជីវិត' };
     }
     const imgBase64 = fs.readFileSync(sampleImg).toString('base64');
-    const prompt = `មើលរូបភាពវីដេអូនេះ រួចឆ្លើយតបជា JSON សុទ្ធ (កុំដាក់ \`\`\`json) តាមទម្រង់៖
-{"hasSub": true, "yPct": 78, "hPct": 11, "title": "ចំណងជើងរឿងជាភាសាខ្មែរខ្លីទាក់ទាញ"}
+   
+    const prompt = `មើលរូបភាពវីដេអូនេះ រួចឆ្លើយតបជា JSON សុទ្ធ (កុំដាក់ \`\`\`json) តាមទម្រង់៖{"hasSub": true, "yPct": 70, "hPct": 14, "title": "ចំណងជើងរឿងខ្មែរខ្លីៗ"}
+    {"hasSub": true, "yPct": 70, "hPct": 14, "title": "ចំណងជើងរឿងខ្មែរខ្លីៗ"}
+    
 - yPct: ទីតាំងផ្នែកខាងលើនៃអក្សរបរទេសគិតជាភាគរយពីលើចុះក្រោម (50 ដល់ 92)
 - hPct: កម្ពស់តួអក្សរបរទេសគិតជាភាគរយ (ចន្លោះពី 6 ដល់ 22 ឱ្យចាប់ត្រឹមទំហំតួអក្សរបរទេស មិនបាំងមុខតួអង្គ)
 - title: បង្កើតចំណងជើងរឿងខ្មែរខ្លីៗ ៤-៨ ពាក្យ សមតាមសាច់រឿងក្នុងរូប`;
@@ -197,9 +218,15 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
   const maxEnd = cues.length > 0 ? Math.max(...cues.map(c => c.end)) + 10 : 7200;
 
   if (showTopTitle && storyTitle) {
-    const safeTitle = storyTitle.replace(/[\r\n]+/g, ' ');
+    const cleanTitle = storyTitle.replace(/[\r\n]+/g, ' ').trim();
+    const words = cleanTitle.split(' ');
+    const mid = Math.ceil(words.length / 2);
+    const safeTitle = words.length > 4
+      ? `${words.slice(0, mid).join(' ')}\\N${words.slice(mid).join(' ')}`
+      : cleanTitle;
     events += `Dialogue: 1,0:00:00.00,${toAssTime(maxEnd)},TopTitle,,0,0,0,,${safeTitle}\n`;
   }
+
 
   if (showKhmerSub) {
     for (const c of cues) {
