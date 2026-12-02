@@ -11,15 +11,17 @@ const upload = multer({ dest: 'uploads/' });
 const jobs = {};
 
 function formatSrtTime(totalSeconds) {
-  const hrs = Math.floor(totalSeconds / 3600);
-  const mins = Math.floor((totalSeconds % 3600) / 60);
-  const secs = Math.floor(totalSeconds % 60);
-  const ms = Math.round((totalSeconds - Math.floor(totalSeconds)) * 1000);
+  const safeSec = Math.max(0, totalSeconds);
+  const hrs = Math.floor(safeSec / 3600);
+  const mins = Math.floor((safeSec % 3600) / 60);
+  const secs = Math.floor(safeSec % 60);
+  const ms = Math.round((safeSec - Math.floor(safeSec)) * 1000);
   return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
 }
 
 function parseSrtTime(timeStr) {
   const parts = timeStr.trim().replace(',', '.').split(':');
+  if (parts.length !== 3) return 0;
   return parseFloat(parts[0]) * 3600 + parseFloat(parts[1]) * 60 + parseFloat(parts[2]);
 }
 
@@ -41,7 +43,7 @@ function parseSrtCues(srtText) {
   return cues;
 }
 
-function shiftSrtTimestamps(srtText, offsetSeconds, startIndex) {
+function shiftSrtTimestamps(srtText, offsetSeconds, startIndex, maxChunkDuration) {
   const blocks = srtText.trim().split(/\n\s*\n/);
   let currentIndex = startIndex;
   const shiftedBlocks = [];
@@ -50,11 +52,22 @@ function shiftSrtTimestamps(srtText, offsetSeconds, startIndex) {
     const lines = block.split('\n');
     if (lines.length >= 3 && lines[1].includes('-->')) {
       const [startStr, endStr] = lines[1].split('-->');
-      const newStart = formatSrtTime(parseSrtTime(startStr) + offsetSeconds);
-      const newEnd = formatSrtTime(parseSrtTime(endStr) + offsetSeconds);
+      let relStart = parseSrtTime(startStr);
+      let relEnd = parseSrtTime(endStr);
+
+      // កែតម្រូវបើ AI សរសេរវិនាទីច្រឡំជានាទី
+      if (maxChunkDuration > 0 && maxChunkDuration < 120 && relStart > maxChunkDuration) {
+        relStart = relStart / 60;
+        relEnd = relEnd / 60;
+      }
+
+      const newStart = formatSrtTime(relStart + offsetSeconds);
+      const newEnd = formatSrtTime(relEnd + offsetSeconds);
       const text = lines.slice(2).join('\n');
-      shiftedBlocks.push(`${currentIndex}\n${newStart} --> ${newEnd}\n${text}`);
-      currentIndex++;
+      if (relEnd > relStart) {
+        shiftedBlocks.push(`${currentIndex}\n${newStart} --> ${newEnd}\n${text}`);
+        currentIndex++;
+      }
     }
   }
   return { text: shiftedBlocks.join('\n\n'), nextIndex: currentIndex };
@@ -83,7 +96,6 @@ async function callGeminiDirect(apiKey, prompt, audioBase64) {
   return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
 }
 
-// ជួសជុលមុខងារបង្កើតសំឡេងខ្មែរ (MsEdgeTTS + Google TTS Fallback)
 async function synthesizeKhmerTTS(text, voiceName, outMp3) {
   const cleanText = text.replace(/[\[\]"'`$*#]/g, '').trim();
   if (!cleanText) return false;
@@ -107,7 +119,6 @@ async function synthesizeKhmerTTS(text, voiceName, outMp3) {
     console.error('MsEdgeTTS error, trying Google TTS fallback:', e.message);
   }
 
-  // ប្រព័ន្ធជំនួយទី ២៖ Google TTS ភាសាខ្មែរ ប្រសិនបើ Edge-TTS ជាប់គាំង
   try {
     const gUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(cleanText.slice(0, 200))}&tl=km&client=tw-ob`;
     const resp = await fetch(gUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
@@ -120,8 +131,8 @@ async function synthesizeKhmerTTS(text, voiceName, outMp3) {
     console.error('Google TTS fallback error:', err2.message);
   }
   return false;
-  }
-  async function processLongVideoInBackground(taskId, inputVideo, apiKey, voiceMode, burnSub) {
+}
+async function processLongVideoInBackground(taskId, inputVideo, apiKey, voiceMode, burnSub) {
   const jobDir = path.join('uploads', taskId);
   fs.mkdirSync(jobDir, { recursive: true });
   const chunkPattern = path.join(jobDir, 'chunk_%03d.mp3');
@@ -150,7 +161,7 @@ async function synthesizeKhmerTTS(text, voiceName, outMp3) {
 
       const rawText = await callGeminiDirect(apiKey, prompt, audioBase64);
       const rawSrt = rawText.replace(/```srt|```/g, '').trim();
-      const shifted = shiftSrtTimestamps(rawSrt, i * CHUNK_SECONDS, cueIndex);
+      const shifted = shiftSrtTimestamps(rawSrt, i * CHUNK_SECONDS, cueIndex, CHUNK_SECONDS);
 
       if (shifted.text) {
         finalSrt += (finalSrt ? '\n\n' : '') + shifted.text;
@@ -296,4 +307,4 @@ router.get('/chunk-api/video/:filename', (req, res) => {
 });
 
 module.exports = router;
-        
+                                            
