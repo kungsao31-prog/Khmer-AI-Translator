@@ -83,32 +83,45 @@ async function callGeminiDirect(apiKey, prompt, audioBase64) {
   return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
 }
 
+// ជួសជុលមុខងារបង្កើតសំឡេងខ្មែរ (MsEdgeTTS + Google TTS Fallback)
 async function synthesizeKhmerTTS(text, voiceName, outMp3) {
-  const cleanText = text.replace(/[\[\]"'`$]/g, '').trim();
+  const cleanText = text.replace(/[\[\]"'`$*#]/g, '').trim();
   if (!cleanText) return false;
 
   try {
     const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
     const tts = new MsEdgeTTS();
     await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-    const { audioStream } = tts.toStream(cleanText);
+    const streamResult = tts.toStream(cleanText);
+    const readable = streamResult.audioStream || streamResult;
+
     await new Promise((resolve, reject) => {
       const ws = fs.createWriteStream(outMp3);
-      audioStream.pipe(ws);
+      readable.pipe(ws);
       ws.on('finish', resolve);
       ws.on('error', reject);
+      readable.on('error', reject);
     });
     if (fs.existsSync(outMp3) && fs.statSync(outMp3).size > 100) return true;
   } catch (e) {
-    try {
-      await execPromise(`edge-tts --voice "${voiceName}" --text "${cleanText}" --write-media "${outMp3}"`);
+    console.error('MsEdgeTTS error, trying Google TTS fallback:', e.message);
+  }
+
+  // ប្រព័ន្ធជំនួយទី ២៖ Google TTS ភាសាខ្មែរ ប្រសិនបើ Edge-TTS ជាប់គាំង
+  try {
+    const gUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(cleanText.slice(0, 200))}&tl=km&client=tw-ob`;
+    const resp = await fetch(gUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (resp.ok) {
+      const buf = Buffer.from(await resp.arrayBuffer());
+      fs.writeFileSync(outMp3, buf);
       if (fs.existsSync(outMp3) && fs.statSync(outMp3).size > 100) return true;
-    } catch (err2) {}
+    }
+  } catch (err2) {
+    console.error('Google TTS fallback error:', err2.message);
   }
   return false;
-}
-
-async function processLongVideoInBackground(taskId, inputVideo, apiKey, voiceMode, burnSub) {
+  }
+  async function processLongVideoInBackground(taskId, inputVideo, apiKey, voiceMode, burnSub) {
   const jobDir = path.join('uploads', taskId);
   fs.mkdirSync(jobDir, { recursive: true });
   const chunkPattern = path.join(jobDir, 'chunk_%03d.mp3');
@@ -150,7 +163,6 @@ async function processLongVideoInBackground(taskId, inputVideo, apiKey, voiceMod
 
     jobs[taskId].srt = finalSrt;
 
-    // ប្រសិនបើជ្រើសរើសយកតែអក្សរ SRT
     if (voiceMode === 'none') {
       if (fs.existsSync(inputVideo)) fs.unlinkSync(inputVideo);
       fs.rmSync(jobDir, { recursive: true, force: true });
@@ -160,7 +172,6 @@ async function processLongVideoInBackground(taskId, inputVideo, apiKey, voiceMod
       return;
     }
 
-    // បង្កើតសំឡេងខ្មែរប្រុស-ស្រី
     const cues = parseSrtCues(finalSrt);
     const audioClips = [];
 
@@ -211,13 +222,13 @@ async function processLongVideoInBackground(taskId, inputVideo, apiKey, voiceMod
 
     if (audioClips.length > 0) {
       let inputs = `-i "${inputVideo}"`;
-      let filterParts = ['[0:a]volume=0.12[bg]'];
+      let filterParts = ['[0:a]volume=0.10[bg]'];
       let mixLabels = ['[bg]'];
 
       audioClips.forEach((clip, idx) => {
         inputs += ` -i "${clip.path}"`;
         const inIdx = idx + 1;
-        filterParts.push(`[${inIdx}:a]adelay=${clip.delayMs}|${clip.delayMs},volume=1.8[v${idx}]`);
+        filterParts.push(`[${inIdx}:a]adelay=${clip.delayMs}|${clip.delayMs},volume=2.0[v${idx}]`);
         mixLabels.push(`[v${idx}]`);
       });
 
@@ -285,4 +296,4 @@ router.get('/chunk-api/video/:filename', (req, res) => {
 });
 
 module.exports = router;
-             
+        
