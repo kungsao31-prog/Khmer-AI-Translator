@@ -79,7 +79,7 @@ function shiftSrtTimestamps(srtText, offsetSeconds, startIndex) {
 }
 
 
-// ហៅ Gemini ដោយគាំទ្រ Multi-Key Auto-Fallback (ទាំងសំឡេង និងរូបភាព OCR)
+// ហៅ Gemini ដោយគាំទ្រ Multi-Key និងគ្រប់ម៉ូដែល (3.1 ដល់ 3.8 Flash)
 async function callGeminiWithFallback(apiKeys, modelName, parts) {
   const validKeys = (Array.isArray(apiKeys) ? apiKeys : [apiKeys])
     .map(k => (k || '').trim())
@@ -90,11 +90,19 @@ async function callGeminiWithFallback(apiKeys, modelName, parts) {
   }
   if (validKeys.length === 0) throw new Error('សូមបន្ថែម Gemini API Key ក្នុង Settings ជាមុនសិន!');
 
-  const modelsToTry = [modelName || 'gemini-2.5-flash', 'gemini-2.5-flash', 'gemini-3.1-flash-lite', 'gemini-2.0-flash'];
+  const allModels = [
+    modelName || 'gemini-3.1-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3.6-flash',
+    'gemini-3.7-flash',
+    'gemini-3.8-flash',
+    'gemini-2.5-flash'
+  ];
   let lastError = 'បរាជ័យក្នុងការភ្ជាប់ Gemini API';
 
   for (const key of validKeys) {
-    for (const model of [...new Set(modelsToTry)]) {
+    for (const model of [...new Set(allModels)]) {
       try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
         const res = await fetch(url, {
@@ -113,6 +121,36 @@ async function callGeminiWithFallback(apiKeys, modelName, parts) {
     }
   }
   throw new Error(lastError);
+}
+
+// ម៉ាស៊ីនដកស្រង់សំឡេង Groq Cloud Whisper Large v3
+async function transcribeWithGroqWhisper(audioPath, groqApiKey) {
+  const key = (groqApiKey || process.env.GROQ_API_KEY || '').trim();
+  if (!key) throw new Error('មិនមាន Groq API Key');
+
+  const formData = new FormData();
+  const fileBuffer = fs.readFileSync(audioPath);
+  formData.append('file', new Blob([fileBuffer], { type: 'audio/mp3' }), path.basename(audioPath));
+  formData.append('model', 'whisper-large-v3');
+  formData.append('response_format', 'srt');
+
+  const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${key}` },
+    body: formData
+  });
+  if (!res.ok) throw new Error(`Groq Error: ${res.status}`);
+  return await res.text();
+}
+
+// ម៉ាស៊ីនបកប្រែ Google Translate Standard (ឥតគិតថ្លៃ មិនបាច់ប្រើ API Key)
+async function translateTextWithGoogleFree(text) {
+  if (!text || !text.trim()) return '';
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=km&dt=t&q=${encodeURIComponent(text)}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Google Translate HTTP ${res.status}`);
+  const data = await res.json();
+  return (data[0] || []).map(item => item[0]).join('').trim();
 }
 
 // ប្រព័ន្ធចាប់អក្សរបរទេសស្វ័យប្រវត្តិ (វាស់ទីតាំង/ទំហំតួអក្សរបរទេស + បង្កើតចំណងជើងរឿងខ្មែរ)
@@ -308,7 +346,11 @@ router.post('/nd-api/dub', upload.single('video'), (req, res) => {
     autoTitle: req.body.autoTitle !== 'false',
     customTitle: req.body.customTitle || '',
     titleColor: req.body.titleColor || '#facc15',
-    subFontSize: parseInt(req.body.subFontSize || '30', 10)
+        transcribeEngine: req.body.transcribeEngine || 'gemini',
+    translateEngine: req.body.translateEngine || 'gemini',
+    groqApiKey: (req.body.groqApiKey || '').trim(),
+    autoFallback: req.body.autoFallback !== 'false',
+    
   };
 
   const dubId = `dub_${Date.now()}`;
@@ -323,31 +365,73 @@ async function runDubbingPipeline(dubId, inputVideo, isFromSplit, config) {
   fs.mkdirSync(workDir, { recursive: true });
   const CHUNK_SECONDS = 180;
 
-  try {
-    // ជំហាន A: ចាប់ទីតាំង/ទំហំអក្សរបរទេស និងបង្កើតចំណងជើងរឿងស្វ័យប្រវត្តិ
-    const ocrInfo = await detectForeignSubtitleAndTitle(inputVideo, workDir, config.apiKeys, config.model, config.customTitle);
-    tasks[dubId].detectedTitle = ocrInfo.title;
-
-    tasks[dubId].status = 'កំពុងបំបែកសំឡេងជាកង់ ៣ នាទី...';
-    tasks[dubId].progress = 20;
-
-    const chunkPattern = path.join(workDir, 'aud_%03d.mp3');
-    await execPromise(`ffmpeg -y -threads 1 -i "${inputVideo}" -vn -ac 1 -ar 16000 -b:a 24k -f segment -segment_time ${CHUNK_SECONDS} "${chunkPattern}"`);
-
-    const chunks = fs.readdirSync(workDir).filter(f => f.endsWith('.mp3')).sort();
-    let finalSrt = '';
-    let cueIndex = 1;
-
-    for (let i = 0; i < chunks.length; i++) {
-      tasks[dubId].status = `កំពុងបកប្រែកង់ទី ${i + 1} / ${chunks.length}...`;
+        tasks[dubId].status = `កំពុងបកប្រែកង់ទី ${i + 1} / ${chunks.length}...`;
       tasks[dubId].progress = Math.round(25 + ((i / Math.max(1, chunks.length)) * 35));
 
-      const audioBase64 = fs.readFileSync(path.join(workDir, chunks[i])).toString('base64');
+      const chunkPath = path.join(workDir, chunks[i]);
       const targetLanguageText = config.targetLang === 'Khmer' ? 'ខ្មែរធម្មជាតិ' : config.targetLang;
-      const prompt = config.voiceMode === 'dual'
-        ? `ស្តាប់សំឡេងនេះ រួចបកប្រែជាភាសា${targetLanguageText} ក្នុងទម្រង់ SRT។ បើអ្នកនិយាយជាប្រុស ដាក់ [M] នៅខាងមុខអក្សរ បើស្រីដាក់ [F]។ សរសេរតែលេខរៀង ម៉ោង (00:00:00,000 --> 00:00:03,000) និងអក្សរបកប្រែប៉ុណ្ណោះ កុំដាក់ \`\`\`srt។`
-        : `ស្តាប់សំឡេងនេះ រួចបកប្រែជាភាសា${targetLanguageText} ក្នុងទម្រង់ SRT។ សរសេរតែលេខរៀង ម៉ោង (00:00:00,000 --> 00:00:03,000) និងអក្សរបកប្រែប៉ុណ្ណោះ កុំដាក់ \`\`\`srt។`;
+      const autoFallback = config.autoFallback !== false;
+      let cleanRaw = '';
 
+      // ១. សាកល្បងប្រើ Groq Whisper ប្រសិនបើអ្នកប្រើជ្រើសរើស Groq ជាម៉ាស៊ីនដកស្រង់សំឡេង
+      if (config.transcribeEngine === 'groq') {
+        try {
+          const groqSrt = await transcribeWithGroqWhisper(chunkPath, config.groqApiKey);
+          if (config.translateEngine === 'google') {
+            const cuesTemp = parseSrtCues(groqSrt);
+            const translatedLines = [];
+            for (let cIdx = 0; cIdx < cuesTemp.length; cIdx++) {
+              const kmText = await translateTextWithGoogleFree(cuesTemp[cIdx].text);
+              translatedLines.push(`${cIdx + 1}\n${cuesTemp[cIdx].startRaw} --> ${cuesTemp[cIdx].endRaw}\n${kmText}`);
+            }
+            cleanRaw = translatedLines.join('\n\n');
+          } else {
+            const trPrompt = `បកប្រែអត្ថបទ SRT ខាងក្រោមនេះទៅជាភាសា${targetLanguageText} ដោយរក្សាម៉ោង និងលេខរៀងដដែល (កុំដាក់ \`\`\`srt)៖\n\n${groqSrt}`;
+            cleanRaw = (await callGeminiWithFallback(config.apiKeys, config.model, [{ text: trPrompt }])).replace(/```srt|```/g, '').trim();
+          }
+        } catch (groqErr) {
+          if (!autoFallback) throw groqErr;
+        }
+      }
+
+      // ២. ប្រើ Gemini AI (ឬ Auto-Fallback ពេល Groq មានបញ្ហា)
+      if (!cleanRaw) {
+        try {
+          const audioBase64 = fs.readFileSync(chunkPath).toString('base64');
+          const prompt = config.voiceMode === 'dual'
+            ? `ស្តាប់សំឡេងនេះ រួចបកប្រែជាភាសា${targetLanguageText} ក្នុងទម្រង់ SRT។ បើអ្នកនិយាយជាប្រុស ដាក់ [M] នៅខាងមុខអក្សរ បើស្រីដាក់ [F]។ សរសេរតែលេខរៀង ម៉ោង (00:00:00,000 --> 00:00:03,000) និងអក្សរបកប្រែប៉ុណ្ណោះ កុំដាក់ \`\`\`srt។`
+            : `ស្តាប់សំឡេងនេះ រួចបកប្រែជាភាសា${targetLanguageText} ក្នុងទម្រង់ SRT។ សរសេរតែលេខរៀង ម៉ោង (00:00:00,000 --> 00:00:03,000) និងអក្សរបកប្រែប៉ុណ្ណោះ កុំដាក់ \`\`\`srt។`;
+
+          const rawText = await callGeminiWithFallback(config.apiKeys, config.model, [
+            { text: prompt },
+            { inlineData: { mimeType: 'audio/mp3', data: audioBase64 } }
+          ]);
+          cleanRaw = rawText.replace(/```srt|```/g, '').trim();
+        } catch (geminiErr) {
+          // ៣. Auto-Fallback ចុងក្រោយ៖ ប្រើ Groq Whisper + Google Translate Free ពេល Gemini អស់ Quota គ្រប់ Key
+          if (autoFallback && (config.groqApiKey || process.env.GROQ_API_KEY)) {
+            const fallbackSrt = await transcribeWithGroqWhisper(chunkPath, config.groqApiKey);
+            const cuesFallback = parseSrtCues(fallbackSrt);
+            const fallbackLines = [];
+            for (let cIdx = 0; cIdx < cuesFallback.length; cIdx++) {
+              const kmText = await translateTextWithGoogleFree(cuesFallback[cIdx].text);
+              fallbackLines.push(`${cIdx + 1}\n${cuesFallback[cIdx].startRaw} --> ${cuesFallback[cIdx].endRaw}\n${kmText}`);
+            }
+            cleanRaw = fallbackLines.join('\n\n');
+          } else {
+            throw geminiErr;
+          }
+        }
+      }
+
+      const shifted = shiftSrtTimestamps(cleanRaw, i * CHUNK_SECONDS, cueIndex);
+
+      if (shifted.text) {
+        finalSrt += (finalSrt ? '\n\n' : '') + shifted.text;
+        cueIndex = shifted.nextIndex;
+      }
+      if (i < chunks.length - 1) await new Promise(r => setTimeout(r, 2500));
+        
       const rawText = await callGeminiWithFallback(config.apiKeys, config.model, [
         { text: prompt },
         { inlineData: { mimeType: 'audio/mp3', data: audioBase64 } }
