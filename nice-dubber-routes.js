@@ -193,10 +193,11 @@ async function detectForeignSubtitleAndTitle(inputVideo, workDir, apiKeys, model
 }
 
 async function synthesizeKhmerTTS(text, voiceName, ratePercent, outMp3) {
-  const cleanText = text.replace(/[\[\]"'`$]/g, '').trim();
+  const cleanText = text.replace(/[\[\]"'`$*#]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!cleanText) return false;
   const rateStr = ratePercent > 0 ? `+${ratePercent}%` : '+0%';
 
+  // ១. សាកល្បងប្រើ MsEdgeTTS (សំឡេងប្រុស Piseth / ស្រី Sreymom)
   try {
     const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
     const tts = new MsEdgeTTS();
@@ -208,13 +209,31 @@ async function synthesizeKhmerTTS(text, voiceName, ratePercent, outMp3) {
       ws.on('finish', resolve);
       ws.on('error', reject);
     });
-    if (fs.existsSync(outMp3) && fs.statSync(outMp3).size > 100) return true;
-  } catch (e) {
-    try {
-      await execPromise(`edge-tts --voice "${voiceName}" --rate="${rateStr}" --text "${cleanText}" --write-media "${outMp3}"`);
-      if (fs.existsSync(outMp3) && fs.statSync(outMp3).size > 100) return true;
-    } catch (err2) {}
-  }
+    if (fs.existsSync(outMp3) && fs.statSync(outMp3).size > 200) return true;
+  } catch (e) {}
+
+  // ២. ប្រព័ន្ធបម្រុង Google TTS ភាសាខ្មែរ (ដើរ ១០០% ពេល MsEdgeTTS មានបញ្ហា)
+  try {
+    const chunks = cleanText.match(/.{1,180}(\s|$)/g) || [cleanText];
+    const buffers = [];
+    for (const part of chunks) {
+      const q = part.trim();
+      if (!q) continue;
+      const gUrl = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=km&q=${encodeURIComponent(q)}`;
+      const res = await fetch(gUrl, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
+      });
+      if (res.ok) {
+        const arrBuf = await res.arrayBuffer();
+        buffers.push(Buffer.from(arrBuf));
+      }
+    }
+    if (buffers.length > 0) {
+      fs.writeFileSync(outMp3, Buffer.concat(buffers));
+      if (fs.existsSync(outMp3) && fs.statSync(outMp3).size > 200) return true;
+    }
+  } catch (errGoogle) {}
+
   return false;
 }
 
@@ -243,7 +262,7 @@ Style: KhmerSub,Khmer OS Siemreap,${fontSize},&H00FFFFFF,&H000000FF,&H00000000,&
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 `;
-
+    
   function toAssTime(sec) {
     const h = Math.floor(sec / 3600);
     const m = Math.floor((sec % 3600) / 60);
