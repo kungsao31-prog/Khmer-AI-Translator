@@ -16,7 +16,7 @@ const upload = multer({
   limits: { fileSize: 500 * 1024 * 1024 }
 });
 
-const tasks = {};
+const jobs = {};
 
 // បញ្ជីម៉ូដែល Gemini ថ្មីៗ (ដក gemini-2.0-flash ចេញទាំងស្រុង)
 const VALID_MODELS = [
@@ -82,22 +82,23 @@ async function callGeminiWithFallback(parts, apiKeys = [], requestedModel = '') 
 }
 
 // បង្កើតសំឡេងខ្មែរតាម MsEdgeTTS និងមាន Google TTS ជាជំនួយការពារ
-async function synthesizeKhmerTTS(text, voiceType, outPath) {
+async function synthesizeKhmerTTS(text, voiceType, outPath, speed = '1.0') {
   const cleanText = text.replace(/\[.*?\]/g, '').replace(/["'*#]/g, '').trim();
   if (!cleanText) return false;
 
   const voice = voiceType === 'male' ? 'km-KH-PisethNeural' : 'km-KH-SreymomNeural';
+  const ratePct = Math.round((parseFloat(speed || 1.0) - 1.0) * 100);
+  const rateStr = (ratePct >= 0 ? '+' : '') + ratePct + '%';
+
   try {
     await execFileAsync('edge-tts', [
       '--voice', voice,
-      '--rate=+5%',
+      '--rate=' + rateStr,
       '--text', cleanText,
       '--write-media', outPath
     ], { timeout: 30000 });
     if (fs.existsSync(outPath) && fs.statSync(outPath).size > 100) return true;
-  } catch (e) {
-    // បន្តទៅ Google TTS fallback
-  }
+  } catch (e) {}
 
   try {
     const encoded = encodeURIComponent(cleanText.slice(0, 200));
@@ -116,59 +117,166 @@ async function synthesizeKhmerTTS(text, voiceType, outPath) {
   return false;
 }
 
-// API ចាប់ផ្តើមដំណើរការបកប្រែ និងបញ្ចូលសំឡេង
-router.post('/api/nice-dub/start', upload.single('video'), async (req, res) => {
+// 1. API បកប្រែ និងបញ្ចូលសំឡេង (/nd-api/dub)
+router.post('/nd-api/dub', upload.single('video'), async (req, res) => {
   try {
-    if (!req.file) return res.status(400).json({ error: 'សូមជ្រើសរើសឯកសារវីដេអូ!' });
+    let sourcePath = '';
+    if (req.file) {
+      sourcePath = req.file.path;
+    } else if (req.body.serverPath) {
+      const candidate = path.join(__dirname, req.body.serverPath.replace(/^\/+/, ''));
+      if (fs.existsSync(candidate)) sourcePath = candidate;
+    }
+
+    if (!sourcePath) {
+      return res.json({ success: false, error: 'សូមជ្រើសរើសឯកសារវីដេអូជាមុនសិន!' });
+    }
 
     const dubId = 'dub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    let parsedKeys = [];
+    try {
+      parsedKeys = req.body.apiKeys ? JSON.parse(req.body.apiKeys) : [];
+    } catch (e) {}
+
     const config = {
-      title: (req.body.title || '').trim(),
-      titleColor: req.body.titleColor || '#FFD700',
+      customTitle: (req.body.customTitle || '').trim(),
+      titleColor: req.body.titleColor || '#facc15',
+      autoTitle: req.body.autoTitle !== 'false',
+      autoBlur: req.body.autoBlur !== 'false',
+      blurHeightMode: req.body.blurHeightMode || 'auto',
+      burnSub: req.body.burnSub !== 'false',
+      subFontSize: parseInt(req.body.subFontSize || '30', 10),
       voiceMode: req.body.voiceMode || 'dual',
-      blurMode: req.body.blurMode || 'auto',
-      apiKeys: req.body.apiKeys ? JSON.parse(req.body.apiKeys) : [],
-      model: sanitizeModel(req.body.model)
+      speedFactor: req.body.speedFactor || '1.0',
+      apiKeys: parsedKeys,
+      model: sanitizeModel(req.body.model),
+      isTempUpload: Boolean(req.file)
     };
 
-    tasks[dubId] = {
+    jobs[dubId] = {
       status: 'processing',
-      progress: 10,
+      progress: 15,
       step: 'កំពុងរៀបចំឯកសារវីដេអូ...',
       srt: '',
-      outputUrl: '',
+      videoUrl: '',
+      detectedTitle: config.customTitle,
       error: ''
     };
 
-    res.json({ dubId });
-    processDubTask(dubId, req.file.path, config);
+    res.json({ success: true, dubId });
+    runDubJob(dubId, sourcePath, config);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.json({ success: false, error: err.message });
   }
 });
 
-// ពិនិត្យភាគរយដំណើរការ
-router.get('/api/nice-dub/status/:dubId', (req, res) => {
-  const task = tasks[req.params.dubId];
-  if (!task) return res.status(404).json({ error: 'រកមិនឃើញកិច្ចការនេះទេ' });
-  res.json(task);
+// 2. API កាត់វីដេអូជាភាគ (/nd-api/split)
+router.post('/nd-api/split', upload.single('video'), async (req, res) => {
+  try {
+    if (!req.file) return res.json({ success: false, error: 'សូមជ្រើសរើសវីដេអូដើម្បីកាត់!' });
+
+    const splitId = 'split_' + Date.now();
+    const minutes = parseInt(req.body.splitMinutes || '5', 10);
+    const segmentSec = Math.max(60, minutes * 60);
+
+    jobs[splitId] = {
+      status: 'processing',
+      progress: 20,
+      step: 'កំពុងកាត់បំបែកវីដេអូជាភាគ...',
+      parts: [],
+      error: ''
+    };
+
+    res.json({ success: true, splitId });
+
+    (async () => {
+      const partDir = path.join(uploadDir, splitId);
+      fs.mkdirSync(partDir, { recursive: true });
+      try {
+        const outPattern = path.join(partDir, 'part_%03d.mp4');
+        await execFileAsync('ffmpeg', [
+          '-y', '-i', req.file.path, '-c', 'copy', '-map', '0',
+          '-segment_time', String(segmentSec), '-f', 'segment', '-reset_timestamps', '1',
+          outPattern
+        ], { timeout: 300000 });
+
+        const files = fs.readdirSync(partDir).filter(f => f.endsWith('.mp4')).sort();
+        const parts = files.map((f, idx) => ({
+          name: `ភាគទី ${idx + 1} (${f})`,
+          serverPath: `/uploads_dubber/${splitId}/${f}`
+        }));
+
+        jobs[splitId].progress = 100;
+        jobs[splitId].status = 'done';
+        jobs[splitId].step = `កាត់បាន ${parts.length} ភាគរួចរាល់!`;
+        jobs[splitId].parts = parts;
+      } catch (e) {
+        jobs[splitId].status = 'error';
+        jobs[splitId].error = e.message;
+      } finally {
+        if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+      }
+    })();
+  } catch (err) {
+    res.json({ success: false, error: err.message });
+  }
 });
 
-async function processDubTask(dubId, inputPath, config) {
+// 3. API ពិនិត្យភាគរយដំណើរការ (/nd-api/status/:id ឬ /nd-api/job/:id)
+router.get(['/nd-api/status/:id', '/nd-api/job/:id'], (req, res) => {
+  const job = jobs[req.params.id];
+  if (!job) return res.json({ status: 'error', error: 'រកមិនឃើញកិច្ចការនេះទេ' });
+  res.json(job);
+});
+
+// 4. API ពិនិត្យទំហំផ្ទុក និងសម្អាត Server
+router.get('/nd-api/storage', (req, res) => {
+  try {
+    let totalBytes = 0;
+    const walk = (dir) => {
+      if (!fs.existsSync(dir)) return;
+      for (const item of fs.readdirSync(dir)) {
+        const full = path.join(dir, item);
+        const st = fs.statSync(full);
+        if (st.isDirectory()) walk(full);
+        else totalBytes += st.size;
+      }
+    };
+    walk(uploadDir);
+    const mb = (totalBytes / (1024 * 1024)).toFixed(1);
+    res.json({ sizeText: `${mb} MB`, totalBytes });
+  } catch (e) {
+    res.json({ sizeText: '0 MB' });
+  }
+});
+
+router.post('/nd-api/clean-storage', (req, res) => {
+  try {
+    if (fs.existsSync(uploadDir)) {
+      fs.rmSync(uploadDir, { recursive: true, force: true });
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+    res.json({ success: true });
+  } catch (e) {
+    res.json({ success: false, error: e.message });
+  }
+});
+
+async function runDubJob(dubId, inputPath, config) {
   const workDir = path.join(uploadDir, dubId);
   fs.mkdirSync(workDir, { recursive: true });
 
   try {
-    tasks[dubId].progress = 20;
-    tasks[dubId].step = 'កំពុងបំបែកសំឡេងចេញពីវីដេអូ...';
+    jobs[dubId].progress = 25;
+    jobs[dubId].step = 'កំពុងបំបែកសំឡេងចេញពីវីដេអូ...';
 
     const audioPath = path.join(workDir, 'source.mp3');
     await execFileAsync('ffmpeg', [
       '-y', '-i', inputPath, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '48k', audioPath
     ]);
 
-    tasks[dubId].progress = 35;
-    tasks[dubId].step = 'កំពុងស្កេន និងបកប្រែជាភាសាខ្មែរ...';
+    jobs[dubId].progress = 40;
+    jobs[dubId].step = 'កំពុងស្កេន និងបកប្រែជាភាសាខ្មែរ...';
 
     const audioBase64 = fs.readFileSync(audioPath).toString('base64');
     const prompt = `ស្តាប់សំឡេងក្នុងឯកសារនេះ រួចបកប្រែការសន្ទនាទាំងអស់ទៅជាភាសាខ្មែរធម្មជាតិ ក្នុងទម្រង់ SRT ត្រឹមត្រូវ។
@@ -190,11 +298,10 @@ async function processDubTask(dubId, inputPath, config) {
     ], config.apiKeys, config.model);
 
     const cleanSrt = rawText.replace(/```srt|```/g, '').trim();
-    tasks[dubId].srt = cleanSrt;
+    jobs[dubId].srt = cleanSrt;
 
-    // បង្កើតចំណងជើងស្វ័យប្រវត្តិ បើអ្នកប្រើប្រាស់ទុកទទេ
-    let storyTitle = config.title;
-    if (!storyTitle) {
+    let storyTitle = config.customTitle;
+    if (!storyTitle && config.autoTitle) {
       try {
         storyTitle = await callGeminiWithFallback([
           { text: `បង្កើតចំណងជើងរឿងខ្លីជាភាសាខ្មែរដែលទាក់ទាញ (មិនលើសពី ៨ ពាក្យ) ផ្អែកលើអត្ថបទខាងក្រោម ដោយផ្តល់តែចំណងជើងប៉ុណ្ណោះ៖\n${cleanSrt.slice(0, 600)}` }
@@ -204,30 +311,33 @@ async function processDubTask(dubId, inputPath, config) {
         storyTitle = 'រឿងនិទានអប់រំខ្លី';
       }
     }
+    jobs[dubId].detectedTitle = storyTitle;
 
-    tasks[dubId].progress = 65;
-    tasks[dubId].step = 'កំពុងបង្កើតសំឡេងនិយាយភាសាខ្មែរ...';
+    jobs[dubId].progress = 65;
+    jobs[dubId].step = 'កំពុងបង្កើតសំឡេងនិយាយភាសាខ្មែរ...';
 
     const blocks = cleanSrt.split(/\n\s*\n/).filter(Boolean);
     const ttsClips = [];
 
-    for (let i = 0; i < blocks.length; i++) {
-      const lines = blocks[i].split('\n');
-      if (lines.length < 3) continue;
-      const timeMatch = lines[1].match(/(\d{2}):(\d{2}):(\d{2}),(\d{3})/);
-      if (!timeMatch) continue;
+    if (config.voiceMode !== 'srt_only') {
+      for (let i = 0; i < blocks.length; i++) {
+        const lines = blocks[i].split('\n');
+        if (lines.length < 3) continue;
+        const timeMatch = lines[1].match(/(\d{2}):(\d{2}):(\d{2}),(\d{3})/);
+        if (!timeMatch) continue;
 
-      const startSec = (+timeMatch[1]) * 3600 + (+timeMatch[2]) * 60 + (+timeMatch[3]) + (+timeMatch[4]) / 1000;
-      const rawLine = lines.slice(2).join(' ');
-      const isMale = config.voiceMode === 'male' || (config.voiceMode === 'dual' && rawLine.includes('[M]'));
-      const clipPath = path.join(workDir, `tts_${i}.mp3`);
+        const startSec = (+timeMatch[1]) * 3600 + (+timeMatch[2]) * 60 + (+timeMatch[3]) + (+timeMatch[4]) / 1000;
+        const rawLine = lines.slice(2).join(' ');
+        const isMale = config.voiceMode === 'male' || (config.voiceMode === 'dual' && rawLine.includes('[M]'));
+        const clipPath = path.join(workDir, `tts_${i}.mp3`);
 
-      const ok = await synthesizeKhmerTTS(rawLine, isMale ? 'male' : 'female', clipPath);
-      if (ok) ttsClips.push({ path: clipPath, startMs: Math.round(startSec * 1000) });
+        const ok = await synthesizeKhmerTTS(rawLine, isMale ? 'male' : 'female', clipPath, config.speedFactor);
+        if (ok) ttsClips.push({ path: clipPath, startMs: Math.round(startSec * 1000) });
+      }
     }
 
-    tasks[dubId].progress = 85;
-    tasks[dubId].step = 'កំពុងរួមបញ្ចូលវីដេអូ 9:16 បិទព្រិល និងសំឡេងខ្មែរ...';
+    jobs[dubId].progress = 85;
+    jobs[dubId].step = 'កំពុងរួមបញ្ចូលវីដេអូ 9:16 បិទព្រិល និងសំឡេងខ្មែរ...';
 
     const cleanSubSrt = cleanSrt.replace(/\[F\]|\[M\]/g, '').trim();
     const srtFilePath = path.join(workDir, 'sub.srt');
@@ -240,11 +350,16 @@ async function processDubTask(dubId, inputPath, config) {
     ttsClips.forEach(c => ffArgs.push('-i', c.path));
 
     let filterComplex = `[0:v]scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:black`;
-    if (config.blurMode !== 'off') {
-      filterComplex += `,split[base][blursrc];[blursrc]crop=iw:ih*0.16:0:ih*0.76,boxblur=15:5[blurred];[base][blurred]overlay=0:H*0.76`;
+    if (config.autoBlur) {
+      const hRatio = config.blurHeightMode === 'small' ? 0.11 : config.blurHeightMode === 'large' ? 0.22 : 0.16;
+      filterComplex += `,split[base][blursrc];[blursrc]crop=iw:ih*${hRatio}:0:ih*0.76,boxblur=15:5[blurred];[base][blurred]overlay=0:H*0.76`;
     }
-    const escapedSrt = srtFilePath.replace(/\\/g, '/').replace(/:/g, '\\:');
-    filterComplex += `,subtitles='${escapedSrt}':force_style='FontName=Noto Sans Khmer,FontSize=15,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,MarginV=75'[vout];`;
+    if (config.burnSub) {
+      const escapedSrt = srtFilePath.replace(/\\/g, '/').replace(/:/g, '\\:');
+      const fSize = Math.max(12, Math.round(config.subFontSize * 0.52));
+      filterComplex += `,subtitles='${escapedSrt}':force_style='FontName=Noto Sans Khmer,FontSize=${fSize},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,MarginV=75'`;
+    }
+    filterComplex += `[vout];`;
 
     if (ttsClips.length > 0) {
       filterComplex += `[0:a]volume=0.15[orig];`;
@@ -264,18 +379,18 @@ async function processDubTask(dubId, inputPath, config) {
     ffArgs.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-c:a', 'aac', '-b:a', '128k', outputFullPath);
     await execFileAsync('ffmpeg', ffArgs, { timeout: 180000 });
 
-    tasks[dubId].progress = 100;
-    tasks[dubId].status = 'done';
-    tasks[dubId].step = 'បកប្រែ និងបញ្ចូលសំឡេងរួចរាល់!';
-    tasks[dubId].outputUrl = `/uploads_dubber/${outputFileName}`;
+    jobs[dubId].progress = 100;
+    jobs[dubId].status = 'done';
+    jobs[dubId].step = 'បកប្រែ និងបញ្ចូលសំឡេងរួចរាល់!';
+    jobs[dubId].videoUrl = `/uploads_dubber/${outputFileName}`;
   } catch (err) {
-    tasks[dubId].status = 'error';
-    tasks[dubId].error = err.message;
+    jobs[dubId].status = 'error';
+    jobs[dubId].error = err.message;
   } finally {
-    if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
+    if (config.isTempUpload && fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
     if (fs.existsSync(workDir)) fs.rmSync(workDir, { recursive: true, force: true });
   }
 }
 
 module.exports = router;
-    
+  
