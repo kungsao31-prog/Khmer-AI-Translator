@@ -762,6 +762,16 @@
         btn.disabled = false;
       }
     };
+    xhr.onerror = () => {
+      btn.disabled = false;
+      errBox.innerText = '❌ មិនអាចភ្ជាប់ Backend បានទេ។ សូមពិនិត្យ Render Server និងសាកល្បងម្ដងទៀត។';
+      errBox.style.display = 'block';
+    };
+    xhr.ontimeout = () => {
+      btn.disabled = false;
+      errBox.innerText = '❌ ការបញ្ជូនវីដេអូអស់ពេល។ សូមសាកល្បងម្ដងទៀត។';
+      errBox.style.display = 'block';
+    };
     xhr.send(fd);
   }
 
@@ -917,8 +927,12 @@
     const timer = setInterval(async () => {
       try {
         const job = await fetch(`/nd-api/status/${taskId}`).then(r => r.json());
-        setProg(prefix, Math.max(15, job.progress || 15), job.status);
-        if (job.done) { clearInterval(timer); onDone(job); }
+        setProg(prefix, Math.max(15, job.progress || 15), job.step || job.status);
+        const finished = job.done === true || ['done', 'error', 'failed'].includes(job.status);
+        if (finished) {
+          clearInterval(timer);
+          onDone({ ...job, done: true });
+        }
       } catch (e) {}
     }, 2500);
   }
