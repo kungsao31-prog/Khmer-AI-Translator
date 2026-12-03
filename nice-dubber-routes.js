@@ -83,38 +83,82 @@ async function callGeminiWithFallback(parts, apiKeys = [], requestedModel = '') 
 
 // បង្កើតសំឡេងខ្មែរតាម MsEdgeTTS និងមាន Google TTS ជាជំនួយការពារ
 async function synthesizeKhmerTTS(text, voiceType, outPath, speed = '1.0') {
-  const cleanText = text.replace(/\[.*?\]/g, '').replace(/["'*#]/g, '').trim();
+  const cleanText = String(text || '').replace(/\\[.*?\\]/g, '').replace(/["'*#]/g, '').trim();
   if (!cleanText) return false;
 
   const voice = voiceType === 'male' ? 'km-KH-PisethNeural' : 'km-KH-SreymomNeural';
-  const ratePct = Math.round((parseFloat(speed || 1.0) - 1.0) * 100);
+  const ratePct = Math.max(-30, Math.min(30, Math.round((parseFloat(speed || '1.0') - 1.0) * 100)));
   const rateStr = (ratePct >= 0 ? '+' : '') + ratePct + '%';
 
+  // Use the installed Node package; do not depend on the Python edge-tts CLI.
   try {
-    await execFileAsync('edge-tts', [
-      '--voice', voice,
-      '--rate=' + rateStr,
-      '--text', cleanText,
-      '--write-media', outPath
-    ], { timeout: 30000 });
-    if (fs.existsSync(outPath) && fs.statSync(outPath).size > 100) return true;
-  } catch (e) {}
-
-  try {
-    const encoded = encodeURIComponent(cleanText.slice(0, 200));
-    const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encoded}&tl=km&client=tw-ob`;
-    const resp = await fetch(ttsUrl, {
-      headers: { 'User-Agent': 'Mozilla/5.0' }
+    await fs.promises.unlink(outPath).catch(() => {});
+    const { EdgeTTS } = require('node-edge-tts');
+    const tts = new EdgeTTS({
+      voice,
+      lang: 'km-KH',
+      outputFormat: 'audio-24khz-48kbitrate-mono-mp3',
+      rate: rateStr,
+      timeout: 60000
     });
-    if (resp.ok) {
-      const buf = Buffer.from(await resp.arrayBuffer());
-      fs.writeFileSync(outPath, buf);
-      return true;
-    }
-  } catch (e) {
-    return false;
+    await tts.ttsPromise(cleanText, outPath);
+    const stat = await fs.promises.stat(outPath);
+    if (stat.size > 100) return true;
+    throw new Error('Edge TTS បានបង្កើតឯកសារសំឡេងទទេ');
+  } catch (edgeError) {
+    await fs.promises.unlink(outPath).catch(() => {});
   }
-  return false;
+
+  // Google fallback: split long Khmer lines and verify that every response is audio.
+  try {
+    const chunks = [];
+    let remaining = cleanText.replace(/\\s+/g, ' ').trim();
+    while (remaining.length > 170) {
+      let cut = remaining.lastIndexOf(' ', 170);
+      if (cut < 80) cut = 170;
+      chunks.push(remaining.slice(0, cut).trim());
+      remaining = remaining.slice(cut).trim();
+    }
+    if (remaining) chunks.push(remaining);
+
+    const audioParts = [];
+    for (const chunk of chunks) {
+      const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(chunk)}&tl=km&client=tw-ob`;
+      const resp = await fetch(ttsUrl, {
+        headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://translate.google.com/' }
+      });
+      if (!resp.ok) throw new Error(`Google TTS HTTP ${resp.status}`);
+      const contentType = String(resp.headers.get('content-type') || '').toLowerCase();
+      const audio = Buffer.from(await resp.arrayBuffer());
+      if (audio.length <= 100 || (contentType && !contentType.includes('audio') && !contentType.includes('octet-stream'))) {
+        throw new Error('Google TTS មិនបានផ្ញើទិន្នន័យសំឡេងត្រឹមត្រូវទេ');
+      }
+      audioParts.push(audio);
+    }
+    const combined = Buffer.concat(audioParts);
+    if (combined.length <= 100) throw new Error('ឯកសារសំឡេងខ្មែរទទេ');
+    await fs.promises.writeFile(outPath, combined);
+    return true;
+  } catch (googleError) {
+    await fs.promises.unlink(outPath).catch(() => {});
+    throw new Error(`បង្កើតសំឡេងខ្មែរមិនបាន (Edge TTS និង Google TTS): ${googleError.message}`);
+  }
+}
+
+// ពិនិត្យប្រវែងវីដេអូ និងថាតើមាន audio stream ដើមឬអត់
+async function probeMedia(inputPath) {
+  try {
+    const { stdout } = await execFileAsync('ffprobe', [
+      '-v', 'error', '-show_entries', 'format=duration:stream=codec_type',
+      '-of', 'json', inputPath
+    ], { timeout: 20000, maxBuffer: 2 * 1024 * 1024 });
+    const info = JSON.parse(stdout || '{}');
+    const duration = Number(info?.format?.duration) || 30;
+    const hasAudio = Array.isArray(info?.streams) && info.streams.some(s => s.codec_type === 'audio');
+    return { duration, hasAudio };
+  } catch (error) {
+    throw new Error(`អានព័ត៌មានវីដេអូ/សំឡេងមិនបាន៖ ${error.message}`);
+  }
 }
 
 // 1. API បកប្រែ និងបញ្ចូលសំឡេង (/nd-api/dub)
@@ -160,7 +204,8 @@ router.post('/nd-api/dub', upload.single('video'), async (req, res) => {
       srt: '',
       videoUrl: '',
       detectedTitle: config.customTitle,
-      error: ''
+      error: '',
+      done: false
     };
 
     res.json({ success: true, dubId });
@@ -184,7 +229,8 @@ router.post('/nd-api/split', upload.single('video'), async (req, res) => {
       progress: 20,
       step: 'កំពុងកាត់បំបែកវីដេអូជាភាគ...',
       parts: [],
-      error: ''
+      error: '',
+      done: false
     };
 
     res.json({ success: true, splitId });
@@ -208,10 +254,12 @@ router.post('/nd-api/split', upload.single('video'), async (req, res) => {
 
         jobs[splitId].progress = 100;
         jobs[splitId].status = 'done';
+        jobs[splitId].done = true;
         jobs[splitId].step = `កាត់បាន ${parts.length} ភាគរួចរាល់!`;
         jobs[splitId].parts = parts;
       } catch (e) {
         jobs[splitId].status = 'error';
+        jobs[splitId].done = true;
         jobs[splitId].error = e.message;
       } finally {
         if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
@@ -225,8 +273,8 @@ router.post('/nd-api/split', upload.single('video'), async (req, res) => {
 // 3. API ពិនិត្យភាគរយដំណើរការ (/nd-api/status/:id ឬ /nd-api/job/:id)
 router.get(['/nd-api/status/:id', '/nd-api/job/:id'], (req, res) => {
   const job = jobs[req.params.id];
-  if (!job) return res.json({ status: 'error', error: 'រកមិនឃើញកិច្ចការនេះទេ' });
-  res.json(job);
+  if (!job) return res.json({ status: 'error', error: 'រកមិនឃើញកិច្ចការនេះទេ', done: true });
+  res.json({ ...job, done: job.done === true || job.status === 'done' || job.status === 'error' });
 });
 
 // 4. API ពិនិត្យទំហំផ្ទុក និងសម្អាត Server
@@ -337,55 +385,98 @@ async function runDubJob(dubId, inputPath, config) {
     }
 
     jobs[dubId].progress = 85;
-    jobs[dubId].step = 'កំពុងរួមបញ្ចូលវីដេអូ 9:16 បិទព្រិល និងសំឡេងខ្មែរ...';
+    jobs[dubId].step = 'កំពុងរួមបញ្ចូលវីដេអូ 9:16 និងសំឡេងខ្មែរ...';
 
-    const cleanSubSrt = cleanSrt.replace(/\[F\]|\[M\]/g, '').trim();
+    if (config.voiceMode !== 'srt_only' && ttsClips.length === 0) {
+      throw new Error('មិនអាចបង្កើតសំឡេងខ្មែរបានទេ។ សូមពិនិត្យសេវា TTS ហើយសាកល្បងម្ដងទៀត។');
+    }
+
+    const cleanSubSrt = cleanSrt.replace(/\\[F\\]|\\[M\\]/g, '').trim();
     const srtFilePath = path.join(workDir, 'sub.srt');
     fs.writeFileSync(srtFilePath, cleanSubSrt, 'utf8');
 
+    const mediaInfo = await probeMedia(inputPath);
     const outputFileName = `dubbed_${Date.now()}.mp4`;
     const outputFullPath = path.join(uploadDir, outputFileName);
 
     const ffArgs = ['-y', '-i', inputPath];
     ttsClips.forEach(c => ffArgs.push('-i', c.path));
 
-    let filterComplex = `[0:v]scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:black`;
+    // A silent source track is added when the uploaded video has no audio stream.
+    let originalAudioIndex = 0;
+    if (ttsClips.length > 0 && !mediaInfo.hasAudio) {
+      originalAudioIndex = ttsClips.length + 1;
+      ffArgs.push(
+        '-f', 'lavfi', '-t', String(Math.max(1, mediaInfo.duration)),
+        '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100'
+      );
+    }
+
+    const filterParts = [];
+    let videoLabel = '0:v:0';
+    const blurRatio = config.blurHeightMode === 'small' ? 0.11 : config.blurHeightMode === 'large' ? 0.22 : 0.16;
+    filterParts.push('[0:v:0]scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:black,setsar=1[scaled]');
+    videoLabel = '[scaled]';
+
     if (config.autoBlur) {
-      const hRatio = config.blurHeightMode === 'small' ? 0.11 : config.blurHeightMode === 'large' ? 0.22 : 0.16;
-      filterComplex += `,split[base][blursrc];[blursrc]crop=iw:ih*${hRatio}:0:ih*0.76,boxblur=15:5[blurred];[base][blurred]overlay=0:H*0.76`;
+      filterParts.push(`[scaled]split[base][blurSource]`);
+      filterParts.push(`[blurSource]crop=iw:trunc(ih*${blurRatio}/2)*2:0:trunc(ih*0.76/2)*2,boxblur=15:5[blurred]`);
+      filterParts.push('[base][blurred]overlay=0:H*0.76[videoBlurred]');
+      videoLabel = '[videoBlurred]';
     }
+
     if (config.burnSub) {
-      const escapedSrt = srtFilePath.replace(/\\/g, '/').replace(/:/g, '\\:');
+      const escapedSrt = srtFilePath.replace(/\\\\/g, '/').replace(/:/g, '\\\\:').replace(/'/g, "\\\\'");
       const fSize = Math.max(12, Math.round(config.subFontSize * 0.52));
-      filterComplex += `,subtitles='${escapedSrt}':force_style='FontName=Noto Sans Khmer,FontSize=${fSize},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,MarginV=75'`;
+      filterParts.push(`${videoLabel}subtitles='${escapedSrt}':force_style='FontName=Noto Sans Khmer,FontSize=${fSize},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,MarginV=75'[vout]`);
+    } else {
+      filterParts.push(`${videoLabel}null[vout]`);
     }
-    filterComplex += `[vout];`;
 
     if (ttsClips.length > 0) {
-      filterComplex += `[0:a]volume=0.15[orig];`;
-      const mixLabels = ['[orig]'];
+      const baseLabel = '[originalAudio]';
+      filterParts.push(`[${originalAudioIndex}:a]volume=0.15${baseLabel}`);
+      const mixLabels = [baseLabel];
       ttsClips.forEach((c, idx) => {
-        const lbl = `[a${idx}]`;
-        filterComplex += `[${idx + 1}:a]adelay=${c.startMs}|${c.startMs},volume=1.3${lbl};`;
-        mixLabels.push(lbl);
+        const label = `[khmerVoice${idx}]`;
+        filterParts.push(`[${idx + 1}:a]adelay=${c.startMs}|${c.startMs},volume=1.3${label}`);
+        mixLabels.push(label);
       });
-      filterComplex += `${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:dropout_transition=0[aout]`;
-      ffArgs.push('-filter_complex', filterComplex, '-map', '[vout]', '-map', '[aout]');
+      filterParts.push(`${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=longest:dropout_transition=2:normalize=0,apad=whole_dur=${Math.max(1, mediaInfo.duration)}[aout]`);
+      ffArgs.push('-filter_complex', filterParts.join(';'), '-map', '[vout]', '-map', '[aout]');
     } else {
-      filterComplex = filterComplex.slice(0, -1);
-      ffArgs.push('-filter_complex', filterComplex, '-map', '[vout]', '-map', '0:a?');
+      ffArgs.push('-filter_complex', filterParts.join(';'), '-map', '[vout]', '-map', '0:a?');
     }
 
-    ffArgs.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-c:a', 'aac', '-b:a', '128k', outputFullPath);
-    await execFileAsync('ffmpeg', ffArgs, { timeout: 180000 });
+    const timeoutMs = Math.min(45 * 60 * 1000, Math.max(15 * 60 * 1000, mediaInfo.duration * 8000));
+    ffArgs.push(
+      '-map_metadata', '0',
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24',
+      '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-b:a', '128k', '-ar', '44100',
+      '-t', String(Math.max(1, mediaInfo.duration)),
+      '-movflags', '+faststart',
+      '-max_muxing_queue_size', '2048',
+      outputFullPath
+    );
+    await execFileAsync(process.env.FFMPEG_PATH || 'ffmpeg', ffArgs, {
+      timeout: timeoutMs,
+      maxBuffer: 30 * 1024 * 1024
+    });
+
+    const outputStat = await fs.promises.stat(outputFullPath);
+    if (outputStat.size < 1024) throw new Error('FFmpeg បានបង្កើត MP4 ទទេ ឬមិនពេញលេញ');
 
     jobs[dubId].progress = 100;
     jobs[dubId].status = 'done';
-    jobs[dubId].step = 'បកប្រែ និងបញ្ចូលសំឡេងរួចរាល់!';
+    jobs[dubId].done = true;
+    jobs[dubId].step = 'បកប្រែ និងបញ្ចូលសំឡេងខ្មែររួចរាល់!';
     jobs[dubId].videoUrl = `/uploads_dubber/${outputFileName}`;
   } catch (err) {
     jobs[dubId].status = 'error';
-    jobs[dubId].error = err.message;
+    jobs[dubId].done = true;
+    const detail = [err.message, err.stderr].filter(Boolean).join('\\n');
+    jobs[dubId].error = detail.slice(-6000) || 'ដំណើរការវីដេអូបរាជ័យ';
   } finally {
     if (config.isTempUpload && fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
     if (fs.existsSync(workDir)) fs.rmSync(workDir, { recursive: true, force: true });
