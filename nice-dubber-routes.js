@@ -18,7 +18,7 @@ const upload = multer({
 
 const jobs = {};
 
-// បញ្ជីម៉ូដែល Gemini ថ្មីៗ (ដក gemini-2.0-flash ចេញទាំងស្រុង)
+// បញ្ជីម៉ូដែល Gemini ថ្មីៗ
 const VALID_MODELS = [
   'gemini-3.8-flash',
   'gemini-2.5-flash',
@@ -195,7 +195,7 @@ router.post('/nd-api/split', upload.single('video'), async (req, res) => {
       try {
         const outPattern = path.join(partDir, 'part_%03d.mp4');
         await execFileAsync('ffmpeg', [
-          '-y', '-i', req.file.path, '-c', 'copy', '-map', '0',
+          '-y', '-threads', '1', '-i', req.file.path, '-c', 'copy', '-map', '0',
           '-segment_time', String(segmentSec), '-f', 'segment', '-reset_timestamps', '1',
           outPattern
         ], { timeout: 300000 });
@@ -262,6 +262,45 @@ router.post('/nd-api/clean-storage', (req, res) => {
   }
 });
 
+// មុខងារជំនួយ៖ ផ្គុំសំឡេងនិយាយជាដុំតូចៗដើម្បីសន្សំ RAM ឱ្យបានច្រើនបំផុត
+async function mergeAudioClipsLowRam(workDir, ttsClips, origAudioPath) {
+  const BATCH_SIZE = 10;
+  let currentMerged = origAudioPath;
+
+  for (let i = 0; i < ttsClips.length; i += BATCH_SIZE) {
+    const batch = ttsClips.slice(i, i + BATCH_SIZE);
+    const nextMerged = path.join(workDir, `merged_step_${i}.mp3`);
+    const args = ['-y', '-threads', '1', '-i', currentMerged];
+    batch.forEach(c => args.push('-i', c.path));
+
+    let filter = i === 0 ? `[0:a]volume=0.15[base];` : `[0:a]volume=1.0[base];`;
+    const labels = ['[base]'];
+
+    batch.forEach((c, idx) => {
+      const lbl = `[a${idx}]`;
+      filter += `[${idx + 1}:a]adelay=${c.startMs}|${c.startMs},volume=1.35${lbl};`;
+      labels.push(lbl);
+    });
+
+    filter += `${labels.join('')}amix=inputs=${labels.length}:duration=first:dropout_transition=0:normalize=0[aout]`;
+    args.push('-filter_complex', filter, '-map', '[aout]', '-ac', '1', '-ar', '24000', '-b:a', '64k', nextMerged);
+
+    await execFileAsync('ffmpeg', args, { timeout: 120000 });
+
+    // លុបឯកសារដំណាក់កាលមុន និងដុំ TTS ដែលប្រើរួចភ្លាមៗដើម្បីសម្អាត RAM/Disk
+    if (currentMerged !== origAudioPath && fs.existsSync(currentMerged)) {
+      fs.unlinkSync(currentMerged);
+    }
+    batch.forEach(c => {
+      if (fs.existsSync(c.path)) fs.unlinkSync(c.path);
+    });
+
+    currentMerged = nextMerged;
+  }
+
+  return currentMerged;
+}
+
 async function runDubJob(dubId, inputPath, config) {
   const workDir = path.join(uploadDir, dubId);
   fs.mkdirSync(workDir, { recursive: true });
@@ -272,7 +311,7 @@ async function runDubJob(dubId, inputPath, config) {
 
     const audioPath = path.join(workDir, 'source.mp3');
     await execFileAsync('ffmpeg', [
-      '-y', '-i', inputPath, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '48k', audioPath
+      '-y', '-threads', '1', '-i', inputPath, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '48k', audioPath
     ]);
 
     jobs[dubId].progress = 40;
@@ -336,6 +375,15 @@ async function runDubJob(dubId, inputPath, config) {
       }
     }
 
+    jobs[dubId].progress = 80;
+    jobs[dubId].step = 'កំពុងផ្គុំសំឡេងខ្មែរ (សន្សំ RAM)...';
+
+    // ផ្គុំសំឡេងចូលគ្នាជាមុនសិន ដើម្បីកុំឱ្យ FFmpeg បើក File ច្រើនដំណាលគ្នាពេល Render វីដេអូ
+    let finalAudioPath = '';
+    if (ttsClips.length > 0) {
+      finalAudioPath = await mergeAudioClipsLowRam(workDir, ttsClips, audioPath);
+    }
+
     jobs[dubId].progress = 85;
     jobs[dubId].step = 'កំពុងរួមបញ្ចូលវីដេអូ 9:16 បិទព្រិល និងសំឡេងខ្មែរ...';
 
@@ -346,38 +394,51 @@ async function runDubJob(dubId, inputPath, config) {
     const outputFileName = `dubbed_${Date.now()}.mp4`;
     const outputFullPath = path.join(uploadDir, outputFileName);
 
-    const ffArgs = ['-y', '-i', inputPath];
-    ttsClips.forEach(c => ffArgs.push('-i', c.path));
+    // កំណត់ Flags សន្សំ RAM អតិបរមាសម្រាប់ Render Free Tier (512MB)
+    const ffArgs = [
+      '-y',
+      '-threads', '1',
+      '-filter_threads', '1',
+      '-filter_complex_threads', '1',
+      '-i', inputPath
+    ];
+
+    if (finalAudioPath) {
+      ffArgs.push('-i', finalAudioPath);
+    }
 
     let filterComplex = `[0:v]scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:black`;
     if (config.autoBlur) {
       const hRatio = config.blurHeightMode === 'small' ? 0.11 : config.blurHeightMode === 'large' ? 0.22 : 0.16;
-      filterComplex += `,split[base][blursrc];[blursrc]crop=iw:ih*${hRatio}:0:ih*0.76,boxblur=15:5[blurred];[base][blurred]overlay=0:H*0.76`;
+      filterComplex += `,split[base][blursrc];[blursrc]crop=iw:ih*${hRatio}:0:ih*0.76,boxblur=12:4[blurred];[base][blurred]overlay=0:H*0.76`;
     }
     if (config.burnSub) {
       const escapedSrt = srtFilePath.replace(/\\/g, '/').replace(/:/g, '\\:');
       const fSize = Math.max(12, Math.round(config.subFontSize * 0.52));
       filterComplex += `,subtitles='${escapedSrt}':force_style='FontName=Noto Sans Khmer,FontSize=${fSize},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,MarginV=75'`;
     }
-    filterComplex += `[vout];`;
+    filterComplex += `[vout]`;
 
-    if (ttsClips.length > 0) {
-      filterComplex += `[0:a]volume=0.15[orig];`;
-      const mixLabels = ['[orig]'];
-      ttsClips.forEach((c, idx) => {
-        const lbl = `[a${idx}]`;
-        filterComplex += `[${idx + 1}:a]adelay=${c.startMs}|${c.startMs},volume=1.3${lbl};`;
-        mixLabels.push(lbl);
-      });
-      filterComplex += `${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:dropout_transition=0[aout]`;
-      ffArgs.push('-filter_complex', filterComplex, '-map', '[vout]', '-map', '[aout]');
+    if (finalAudioPath) {
+      ffArgs.push('-filter_complex', filterComplex, '-map', '[vout]', '-map', '1:a');
     } else {
-      filterComplex = filterComplex.slice(0, -1);
       ffArgs.push('-filter_complex', filterComplex, '-map', '[vout]', '-map', '0:a?');
     }
 
-    ffArgs.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-c:a', 'aac', '-b:a', '128k', outputFullPath);
-    await execFileAsync('ffmpeg', ffArgs, { timeout: 180000 });
+    ffArgs.push(
+      '-c:v', 'libx264',
+      '-preset', 'ultrafast',
+      '-crf', '26',
+      '-bufsize', '1M',
+      '-maxrate', '1500k',
+      '-c:a', 'aac',
+      '-b:a', '128k',
+      '-shortest',
+      '-movflags', '+faststart',
+      outputFullPath
+    );
+
+    await execFileAsync('ffmpeg', ffArgs, { timeout: 240000 });
 
     jobs[dubId].progress = 100;
     jobs[dubId].status = 'done';
@@ -393,4 +454,4 @@ async function runDubJob(dubId, inputPath, config) {
 }
 
 module.exports = router;
-  
+      
