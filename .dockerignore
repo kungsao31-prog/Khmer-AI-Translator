@@ -1,0 +1,8 @@
+node_modules
+uploads
+uploads_dubber
+android
+.git
+*.apk
+*.mp4
+*.mp3
