@@ -18,7 +18,6 @@ const upload = multer({
 
 const jobs = {};
 
-// បញ្ជីម៉ូដែល Gemini ថ្មីៗ
 const VALID_MODELS = [
   'gemini-3.8-flash',
   'gemini-2.5-flash',
@@ -35,7 +34,6 @@ function sanitizeModel(requestedModel) {
   return requestedModel;
 }
 
-// ហៅ Gemini ដោយគាំទ្រ Multi-Key និង Auto-Fallback ម៉ូដែលថ្មី
 async function callGeminiWithFallback(parts, apiKeys = [], requestedModel = '') {
   const validKeys = (Array.isArray(apiKeys) ? apiKeys : [apiKeys])
     .map(k => (k || '').trim())
@@ -81,7 +79,7 @@ async function callGeminiWithFallback(parts, apiKeys = [], requestedModel = '') 
   throw new Error(lastError);
 }
 
-// បង្កើតសំឡេងខ្មែរតាម MsEdgeTTS និងមាន Google TTS ជាជំនួយការពារ
+// បង្កើតសំឡេងខ្មែរតាម Edge-TTS (គាំទ្រទាំង edge-tts និង python3 -m edge_tts) + Google TTS
 async function synthesizeKhmerTTS(text, voiceType, outPath, speed = '1.0') {
   const cleanText = text.replace(/\[.*?\]/g, '').replace(/["'*#]/g, '').trim();
   if (!cleanText) return false;
@@ -90,30 +88,45 @@ async function synthesizeKhmerTTS(text, voiceType, outPath, speed = '1.0') {
   const ratePct = Math.round((parseFloat(speed || 1.0) - 1.0) * 100);
   const rateStr = (ratePct >= 0 ? '+' : '') + ratePct + '%';
 
+  // វិធីទី ១៖ សាកហៅ edge-tts ផ្ទាល់
   try {
     await execFileAsync('edge-tts', [
       '--voice', voice,
       '--rate=' + rateStr,
       '--text', cleanText,
       '--write-media', outPath
-    ], { timeout: 30000 });
-    if (fs.existsSync(outPath) && fs.statSync(outPath).size > 100) return true;
+    ], { timeout: 25000 });
+    if (fs.existsSync(outPath) && fs.statSync(outPath).size > 200) return true;
   } catch (e) {}
 
+  // វិធីទី ២៖ សាកហៅតាម python3 -m edge_tts (សម្រាប់ Render Linux)
   try {
-    const encoded = encodeURIComponent(cleanText.slice(0, 200));
-    const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encoded}&tl=km&client=tw-ob`;
+    await execFileAsync('python3', [
+      '-m', 'edge_tts',
+      '--voice', voice,
+      '--rate=' + rateStr,
+      '--text', cleanText,
+      '--write-media', outPath
+    ], { timeout: 25000 });
+    if (fs.existsSync(outPath) && fs.statSync(outPath).size > 200) return true;
+  } catch (e) {}
+
+  // វិធីទី ៣៖ ប្រើ Google TTS ជាជំនួយការពារ (កាត់ត្រឹម 160 តួអក្សរកុំឱ្យ Error)
+  try {
+    const encoded = encodeURIComponent(cleanText.slice(0, 160));
+    const ttsUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&q=${encoded}&tl=km&client=gtx`;
     const resp = await fetch(ttsUrl, {
-      headers: { 'User-Agent': 'Mozilla/5.0' }
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
     });
     if (resp.ok) {
       const buf = Buffer.from(await resp.arrayBuffer());
-      fs.writeFileSync(outPath, buf);
-      return true;
+      if (buf.length > 200) {
+        fs.writeFileSync(outPath, buf);
+        return true;
+      }
     }
-  } catch (e) {
-    return false;
-  }
+  } catch (e) {}
+
   return false;
 }
 
@@ -222,7 +235,7 @@ router.post('/nd-api/split', upload.single('video'), async (req, res) => {
   }
 });
 
-// 3. API ពិនិត្យភាគរយដំណើរការ (/nd-api/status/:id ឬ /nd-api/job/:id)
+// 3. API ពិនិត្យភាគរយដំណើរការ
 router.get(['/nd-api/status/:id', '/nd-api/job/:id'], (req, res) => {
   const job = jobs[req.params.id];
   if (!job) return res.json({ status: 'error', error: 'រកមិនឃើញកិច្ចការនេះទេ' });
@@ -262,9 +275,9 @@ router.post('/nd-api/clean-storage', (req, res) => {
   }
 });
 
-// មុខងារជំនួយ៖ ផ្គុំសំឡេងនិយាយជាដុំតូចៗដើម្បីសន្សំ RAM ឱ្យបានច្រើនបំផុត
+// ផ្គុំសំឡេងនិយាយជាដុំតូចៗ ដោយបន្ថយសំឡេងចិនដើមនៅសល់ 5% និងដំឡើងសំឡេងខ្មែរ 250%
 async function mergeAudioClipsLowRam(workDir, ttsClips, origAudioPath) {
-  const BATCH_SIZE = 10;
+  const BATCH_SIZE = 8;
   let currentMerged = origAudioPath;
 
   for (let i = 0; i < ttsClips.length; i += BATCH_SIZE) {
@@ -273,12 +286,13 @@ async function mergeAudioClipsLowRam(workDir, ttsClips, origAudioPath) {
     const args = ['-y', '-threads', '1', '-i', currentMerged];
     batch.forEach(c => args.push('-i', c.path));
 
-    let filter = i === 0 ? `[0:a]volume=0.15[base];` : `[0:a]volume=1.0[base];`;
+    // បន្ថយសំឡេងចិនដើមមក 0.05 (5%) នៅជំហានដំបូង ដើម្បីឱ្យឮសំឡេងខ្មែរច្បាស់ខ្លាំង
+    let filter = i === 0 ? `[0:a]aresample=24000,volume=0.05[base];` : `[0:a]aresample=24000,volume=1.0[base];`;
     const labels = ['[base]'];
 
     batch.forEach((c, idx) => {
       const lbl = `[a${idx}]`;
-      filter += `[${idx + 1}:a]adelay=${c.startMs}|${c.startMs},volume=1.35${lbl};`;
+      filter += `[${idx + 1}:a]aresample=24000,adelay=${c.startMs}|${c.startMs},volume=2.5${lbl};`;
       labels.push(lbl);
     });
 
@@ -287,7 +301,6 @@ async function mergeAudioClipsLowRam(workDir, ttsClips, origAudioPath) {
 
     await execFileAsync('ffmpeg', args, { timeout: 120000 });
 
-    // លុបឯកសារដំណាក់កាលមុន និងដុំ TTS ដែលប្រើរួចភ្លាមៗដើម្បីសម្អាត RAM/Disk
     if (currentMerged !== origAudioPath && fs.existsSync(currentMerged)) {
       fs.unlinkSync(currentMerged);
     }
@@ -375,10 +388,13 @@ async function runDubJob(dubId, inputPath, config) {
       }
     }
 
-    jobs[dubId].progress = 80;
-    jobs[dubId].step = 'កំពុងផ្គុំសំឡេងខ្មែរ (សន្សំ RAM)...';
+    if (config.voiceMode !== 'srt_only' && ttsClips.length === 0) {
+      throw new Error('មិនអាចបង្កើតសំឡេងខ្មែរបានទេ (TTS ជាប់គាំង)។ សូមពិនិត្យ edge-tts លើ Server។');
+    }
 
-    // ផ្គុំសំឡេងចូលគ្នាជាមុនសិន ដើម្បីកុំឱ្យ FFmpeg បើក File ច្រើនដំណាលគ្នាពេល Render វីដេអូ
+    jobs[dubId].progress = 80;
+    jobs[dubId].step = `កំពុងផ្គុំសំឡេងខ្មែរ (${ttsClips.length} ឃ្លា)...`;
+
     let finalAudioPath = '';
     if (ttsClips.length > 0) {
       finalAudioPath = await mergeAudioClipsLowRam(workDir, ttsClips, audioPath);
@@ -394,7 +410,6 @@ async function runDubJob(dubId, inputPath, config) {
     const outputFileName = `dubbed_${Date.now()}.mp4`;
     const outputFullPath = path.join(uploadDir, outputFileName);
 
-    // កំណត់ Flags សន្សំ RAM អតិបរមាសម្រាប់ Render Free Tier (512MB)
     const ffArgs = [
       '-y',
       '-threads', '1',
@@ -442,7 +457,7 @@ async function runDubJob(dubId, inputPath, config) {
 
     jobs[dubId].progress = 100;
     jobs[dubId].status = 'done';
-    jobs[dubId].step = 'បកប្រែ និងបញ្ចូលសំឡេងរួចរាល់!';
+    jobs[dubId].step = `បកប្រែ និងបញ្ចូលសំឡេងរួចរាល់ (${ttsClips.length} ឃ្លា)!`;
     jobs[dubId].videoUrl = `/uploads_dubber/${outputFileName}`;
   } catch (err) {
     jobs[dubId].status = 'error';
@@ -454,4 +469,4 @@ async function runDubJob(dubId, inputPath, config) {
 }
 
 module.exports = router;
-      
+              
