@@ -34,6 +34,11 @@ function sanitizeModel(requestedModel) {
   return requestedModel;
 }
 
+// Health Check ការពារកុំឱ្យ Render Deploy Timed Out
+router.get(['/api/health', '/nd-api/health'], (req, res) => {
+  res.status(200).json({ ok: true, status: 'healthy', timestamp: Date.now() });
+});
+
 async function callGeminiWithFallback(parts, apiKeys = [], requestedModel = '') {
   const validKeys = (Array.isArray(apiKeys) ? apiKeys : [apiKeys])
     .map(k => (k || '').trim())
@@ -79,7 +84,7 @@ async function callGeminiWithFallback(parts, apiKeys = [], requestedModel = '') 
   throw new Error(lastError);
 }
 
-// បង្កើតសំឡេងខ្មែរតាម Edge-TTS (គាំទ្រទាំង edge-tts និង python3 -m edge_tts) + Google TTS
+// បង្កើតសំឡេងខ្មែរតាម Edge-TTS (ប្រុស Piseth / ស្រី Sreymom) + Google TTS ជាជំនួយការពារ
 async function synthesizeKhmerTTS(text, voiceType, outPath, speed = '1.0') {
   const cleanText = text.replace(/\[.*?\]/g, '').replace(/["'*#]/g, '').trim();
   if (!cleanText) return false;
@@ -88,7 +93,7 @@ async function synthesizeKhmerTTS(text, voiceType, outPath, speed = '1.0') {
   const ratePct = Math.round((parseFloat(speed || 1.0) - 1.0) * 100);
   const rateStr = (ratePct >= 0 ? '+' : '') + ratePct + '%';
 
-  // វិធីទី ១៖ សាកហៅ edge-tts ផ្ទាល់
+  // វិធីទី ១៖ Edge-TTS CLI
   try {
     await execFileAsync('edge-tts', [
       '--voice', voice,
@@ -99,7 +104,7 @@ async function synthesizeKhmerTTS(text, voiceType, outPath, speed = '1.0') {
     if (fs.existsSync(outPath) && fs.statSync(outPath).size > 200) return true;
   } catch (e) {}
 
-  // វិធីទី ២៖ សាកហៅតាម python3 -m edge_tts (សម្រាប់ Render Linux)
+  // វិធីទី ២៖ Python3 module edge_tts
   try {
     await execFileAsync('python3', [
       '-m', 'edge_tts',
@@ -111,7 +116,7 @@ async function synthesizeKhmerTTS(text, voiceType, outPath, speed = '1.0') {
     if (fs.existsSync(outPath) && fs.statSync(outPath).size > 200) return true;
   } catch (e) {}
 
-  // វិធីទី ៣៖ ប្រើ Google TTS ជាជំនួយការពារ (កាត់ត្រឹម 160 តួអក្សរកុំឱ្យ Error)
+  // វិធីទី ៣៖ Google TTS ជាជំនួយការពារ
   try {
     const encoded = encodeURIComponent(cleanText.slice(0, 160));
     const ttsUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&q=${encoded}&tl=km&client=gtx`;
@@ -286,7 +291,6 @@ async function mergeAudioClipsLowRam(workDir, ttsClips, origAudioPath) {
     const args = ['-y', '-threads', '1', '-i', currentMerged];
     batch.forEach(c => args.push('-i', c.path));
 
-    // បន្ថយសំឡេងចិនដើមមក 0.05 (5%) នៅជំហានដំបូង ដើម្បីឱ្យឮសំឡេងខ្មែរច្បាស់ខ្លាំង
     let filter = i === 0 ? `[0:a]aresample=24000,volume=0.05[base];` : `[0:a]aresample=24000,volume=1.0[base];`;
     const labels = ['[base]'];
 
@@ -469,4 +473,4 @@ async function runDubJob(dubId, inputPath, config) {
 }
 
 module.exports = router;
-              
+      
