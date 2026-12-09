@@ -115,7 +115,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
 <section class="panel" id="panel-video">
   <h2>② បកប្រែវីដេអូ</h2>
   <p class="sub">ជ្រើសរើសវីដេអូ ស្កេនសំឡេង បកប្រែជាខ្មែរ បង្កើតសំឡេង និងទាញយកឯកសាររួចរាល់។</p>
-  <div class="field"><label for="videoFile">ជ្រើសរើសវីដេអូពីទូរសព្ទ</label><input id="videoFile" type="file" accept="video/*"></div>
+  <div class="field"><label for="videoFile">ជ្រើសរើសវីដេអូពីទូរសព្ទ</label><input id="videoFile" type="file" accept="video/*" multiple><p class="note">អាចជ្រើសរើសវីដេអូ ១ ឯកសារ ឬច្រើនឯកសារតាមលំដាប់។ ១ ឯកសារ = បកប្រែវីដេអូ; ២–២០ ឯកសារ = បកប្រែជាវគ្គ និងភ្ជាប់ MP4 តែមួយ។</p></div>
   <div class="row">
     <div class="field"><label for="sourceLanguage">ភាសាដើម</label><select id="sourceLanguage">
       <option value="auto">ស្គាល់ភាសាដោយស្វ័យប្រវត្តិ</option><option value="Chinese">🇨🇳 ចិន</option><option value="Thai">🇹🇭 ថៃ</option><option value="English">🇬🇧 អង់គ្លេស</option><option value="Vietnamese">🇻🇳 វៀតណាម</option><option value="Korean">🇰🇷 កូរ៉េ</option><option value="Japanese">🇯🇵 ជប៉ុន</option>
@@ -136,7 +136,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
   <div class="divider" style="height:1px;background:#28554b;margin:22px 0"></div>
   <h3 style="font-size:16px;color:#72f1d1;margin:0 0 6px">🎞️ បកប្រែរឿងភាគច្រើនភាគ ហើយភ្ជាប់ជាវីដេអូតែមួយ</h3>
   <p class="sub">ជ្រើសរើសភាគតាមលំដាប់ (២–២០ ភាគ)។ ប្រព័ន្ធនឹងបកប្រែម្តងមួយភាគ បន្ទាប់មកភ្ជាប់ជា MP4 តែមួយ។ ទំហំសរុបអតិបរមា ១ GB និងមួយភាគមិនលើស ២០០ MB។</p>
-  <div class="field"><label for="seriesFiles">ជ្រើសរើសឯកសារភាគច្រើន (តាមលំដាប់ដែលអ្នកជ្រើស)</label><input id="seriesFiles" type="file" accept="video/*" multiple></div>
+  <div class="field"><label for="seriesFiles">ជ្រើសរើសឯកសារភាគច្រើន (តាមលំដាប់ដែលអ្នកជ្រើស)</label><p class="note">ប្រើបញ្ជីវីដេអូដែលបានជ្រើសនៅផ្នែកខាងលើ ដើម្បីដំណើរការជាវគ្គ។</p></div>
   <div class="status" id="seriesFileList">មិនទាន់ជ្រើសរើសភាគនៅឡើយទេ។</div>
   <button class="btn" id="seriesStart">🎬 បកប្រែគ្រប់ភាគ និងភ្ជាប់ជា MP4 តែមួយ</button>
   <div class="status" id="seriesStatus" role="status">សូមជ្រើសរើសវីដេអូ ២–២០ ភាគ រួចចុចប៊ូតុងខាងលើ។ កុំបិទកម្មវិធីរហូតដល់បញ្ចប់។</div>
@@ -276,7 +276,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
 
   let seriesBusy=false;
   $("seriesFiles").addEventListener("change",()=>{
-    const files=Array.from($("seriesFiles").files||[]);
+    const files=Array.from($("videoFile").files||[]);
     const total=files.reduce((sum,file)=>sum+file.size,0);
     $("seriesFileList").textContent=files.length
       ? files.map((file,index)=>(index+1)+". "+file.name+" ("+(file.size/1048576).toFixed(1)+" MB)").join("\n")+"\\nសរុប៖ "+(total/1048576).toFixed(1)+" MB"
@@ -344,7 +344,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
       stopTimer();seriesBusy=false;$("seriesStart").disabled=false;
     }
   });
-  $("videoFile").addEventListener("change",()=>{const f=$("videoFile").files[0];if(!f)return;if(originalUrl)URL.revokeObjectURL(originalUrl);originalUrl=URL.createObjectURL(f);$("originalVideo").src=originalUrl;$("originalWrap").classList.remove("hidden");$("previewPlaceholder").classList.add("hidden");$("videoStatus").textContent="បានជ្រើសរើស៖ "+f.name+" ("+(f.size/1048576).toFixed(1)+" MB)។ សូមចុចប៊ូតុង «បកប្រែវីដេអូជាភាសាខ្មែរ» ខាងក្រោម ដើម្បីចាប់ផ្ដើម។";$("segmentsArea").classList.add("hidden");$("dubResult").classList.add("hidden");setProgress(0,"ត្រៀមរួចរាល់ · ចុចប៊ូតុងបកប្រែ",false);segments=[]});
+  $("videoFile").addEventListener("change",()=>{const files=Array.from($("videoFile").files||[]);if(!files.length)return;const f=files[0];if(originalUrl)URL.revokeObjectURL(originalUrl);originalUrl=URL.createObjectURL(f);$("originalVideo").src=originalUrl;$("originalWrap").classList.remove("hidden");$("previewPlaceholder").classList.add("hidden");const total=files.reduce((n,x)=>n+x.size,0);$("videoStatus").textContent=files.length===1?"បានជ្រើសរើស៖ "+f.name+" ("+(f.size/1048576).toFixed(1)+" MB)។":"បានជ្រើសរើស "+files.length+" វីដេអូតាមលំដាប់ · សរុប "+(total/1048576).toFixed(1)+" MB។ ចុច «បកប្រែវីដេអូ» ដើម្បីដំណើរការជាវគ្គ និងភ្ជាប់ MP4។";$("seriesFileList").textContent=files.map((x,i)=>(i+1)+". "+x.name+" · "+(x.size/1048576).toFixed(1)+" MB").join("\\n")+"\\nសរុប "+(total/1048576).toFixed(1)+" MB";$("segmentsArea").classList.add("hidden");$("dubResult").classList.add("hidden");setProgress(0,"ត្រៀមរួចរាល់ · "+files.length+" ឯកសារ",false);segments=[]});
   $("originalVideo").addEventListener("loadedmetadata",()=>{$("videoDuration").textContent=fmt($("originalVideo").duration)});
   $("originalVideo").addEventListener("timeupdate",()=>{$("currentTime").textContent=fmt($("originalVideo").currentTime);const t=$("originalVideo").currentTime,s=segments.find(x=>t>=x.start&&t<x.end);$("subtitlePreview").textContent=s?(s.translation||s.khmer||""):""});
   function xhrUpload(path,form,onProgress){return new Promise((resolve,reject)=>{const x=new XMLHttpRequest();x.open("POST",apiUrl(path));x.responseType="json";x.upload.onprogress=e=>{if(e.lengthComputable)onProgress(Math.round(e.loaded/e.total*100))};x.onload=()=>{let d=x.response;if(!d&&x.responseText){try{d=JSON.parse(x.responseText)}catch(_){}}if(x.status>=200&&x.status<300)resolve(d||{});else reject(new Error((d&&d.error)||("Server error "+x.status)))};x.onerror=()=>reject(new Error("បញ្ហាបណ្ដាញ ឬការភ្ជាប់ Backend"));x.onabort=()=>reject(new Error("បានបោះបង់ការផ្ទុក"));x.send(form)})}
@@ -431,7 +431,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
     }catch(e){stopEstimate();setStatus("videoStatus","មានបញ្ហា៖ "+e.message,"error");setStatus("dubStatus","ដំណើរការមិនបាន៖ "+e.message,"error");setProgress(0,"បរាជ័យ · សូមសាកល្បងម្ដងទៀត",false)}
     finally{stopEstimate();stopTimer();isVideoProcessing=false;$("translateVideo").disabled=false}
   }
-  $("translateVideo").addEventListener("click",()=>processVideo($("videoFile").files[0]));
+  $("translateVideo").addEventListener("click",()=>{const files=Array.from($("videoFile").files||[]);if(files.length>1){$("seriesStart").click();return}processVideo(files[0])});
   function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
   $("downloadSrt").addEventListener("click",async()=>{if(!segments.length)return;const content=segments.map((s,i)=>(i+1)+"\n"+srtTime(s.start)+" --> "+srtTime(s.end)+"\n"+s.translation).join("\n\n")+"\n";const blob=new Blob(["\uFEFF"+content],{type:"text/plain;charset=utf-8"});downloadBlob(blob,"Khmer-Subtitles.srt");await saveLibraryFile("Khmer-Subtitles.srt",blob,"SRT")});
   $("downloadDub").addEventListener("click",async()=>{if(!dubBlob)return;const button=$("downloadDub");button.disabled=true;try{const message=await saveBlobToPhone(dubBlob,"Khmer-AI-Translated-Video.mp4","video/mp4",p=>setStatus("dubStatus","កំពុងរក្សាទុក MP4 ក្នុងទូរសព្ទ "+p+"%..."));const stored=await saveLibraryFile("Khmer-AI-Translated-Video.mp4",dubBlob,"វីដេអូ MP4");setStatus("dubStatus",message+(stored?"\nបានរក្សាទុកច្បាប់ចម្លងក្នុងកម្មវិធីផងដែរ។":""),"good")}catch(e){setStatus("dubStatus","រក្សាទុកវីដេអូមិនបាន៖ "+e.message,"error")}finally{button.disabled=false}});
