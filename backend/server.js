@@ -262,7 +262,7 @@ async function runWithConcurrency(items, limit, worker) {
       ...inputs,
       "-filter_complex", filters.join(";"),
       "-map", "0:v:0", "-map", "[aout]",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+      "-c:v", "libx264", "-preset", process.env.FFMPEG_PRESET || "ultrafast", "-crf", "23",
       "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-ac", "2",
       "-t", String(Math.max(1, sourceDuration)), "-movflags", "+faststart", output
     ]);
