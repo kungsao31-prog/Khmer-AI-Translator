@@ -166,10 +166,12 @@ async function createKhmerSpeech(text, outPath, voiceGender = "female") {
         voice: voiceName,
         lang: "km-KH",
         outputFormat: "audio-24khz-48kbitrate-mono-mp3",
-        rate: "+4%",
-        timeout: 8000
+        rate: "-5%",
+        pitch: "+0Hz",
+        volume: "+0%",
+        timeout: 20000
       });
-      await runWithTimeout(tts.ttsPromise(cleanText, outPath), 9000, "EdgeTTS timeout");
+      await runWithTimeout(tts.ttsPromise(cleanText, outPath), 22000, "EdgeTTS timeout");
       const st = await fs.promises.stat(outPath);
       if (st.size > 100) return;
     } catch (_) {}
@@ -189,7 +191,7 @@ async function createKhmerSpeech(text, outPath, voiceGender = "female") {
             audioStream.on("error", reject);
           });
         })(),
-        9000,
+        22000,
         "MsEdgeTTS timeout"
       );
       const st = await fs.promises.stat(outPath);
@@ -199,7 +201,7 @@ async function createKhmerSpeech(text, outPath, voiceGender = "female") {
     }
   }
 
-  await synthesizeWithGoogleFallback(cleanText, outPath);
+  throw new Error("សេវាសំឡេងខ្មែរធម្មជាតិមិនអាចភ្ជាប់បានបណ្ដោះអាសន្ន។ សូមសាកល្បងម្ដងទៀត។");
   }
     function getUniqueModels(primary) {
   const list = [primary, "gemini-3.8-flash", "gemini-3.5-flash-lite"].filter(Boolean);
