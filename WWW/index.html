@@ -153,6 +153,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
   <div class="field"><label for="chunkSeconds">ប្រវែងកង់នីមួយៗ</label><select id="chunkSeconds"><option value="60">១ នាទី / កង់ (តូច ងាយតាមដាន)</option><option value="120">២ នាទី / កង់</option><option value="180">៣ នាទី / កង់</option><option value="300" selected>៥ នាទី / កង់ (ណែនាំ)</option><option value="600">១០ នាទី / កង់</option></select><p class="note">កង់ខ្លីជួយឱ្យការងារមួយៗតូចជាងមុន ប៉ុន្តែចំនួនកង់ច្រើនអាចធ្វើឱ្យពេលសរុបកើនឡើង។</p></div>
   <div class="status" id="seriesFileList">មិនទាន់ជ្រើសរើសភាគនៅឡើយទេ។</div>
   <button class="btn" id="seriesStart">🎬 បកប្រែគ្រប់ភាគ និងភ្ជាប់ជា MP4 តែមួយ</button>
+  <button class="btn alt" id="resumeSeries" type="button">▶ បន្តការងារបកប្រែដែលបានរក្សាទុក</button>
   <div class="status" id="seriesStatus" role="status">សូមជ្រើសរើសវីដេអូ ១–២០ ឯកសារ កំណត់ប្រវែងកង់ រួចចុចប៊ូតុងខាងលើ។ កុំបិទកម្មវិធីរហូតដល់បញ្ចប់។</div>
   <div id="dubResult" class="hidden">
     <div class="status good" id="dubStatus">វីដេអូបកប្រែរួចរាល់។</div>
@@ -319,6 +320,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
         xhr.ontimeout=()=>reject(new Error("ការផ្ទុកវីដេអូចំណាយពេលលើស ៦០ នាទី"));
         xhr.send(form);
       });
+      localStorage.setItem("khmerLastVideoJobId",jobId);
       setStatus("seriesStatus","ផ្ទុករួចហើយ។ កំពុងបកប្រែភាគនីមួយៗតាមលំដាប់...");
       const started=Date.now();
       let completedJob=null;
@@ -329,11 +331,18 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
         const pct=15+(Math.max(0,Math.min(100,Number(job.progress)||0))*.70);
         setProgress(pct,job.message||("កំពុងបកប្រែរឿងភាគ "+files.length+" ភាគ..."),true);
         setStatus("seriesStatus",files.map((file,index)=>(index+1)+". "+file.name+" — "+(index===0?"ដំណើរការតាមលំដាប់":"រង់ចាំតាមលំដាប់")).join("\n")+"\n\n"+(job.message||"កំពុងដំណើរការ..."));
-        if(job.status==="failed")throw new Error(job.error||"បកប្រែរឿងភាគមិនបាន");
+        if(job.status==="failed"){
+          if(job.canResume){
+            const resumed=await fetch(apiUrl("/api/jobs/"+encodeURIComponent(jobId)+"/resume"),{method:"POST"});
+            if(resumed.status===202){setStatus("seriesStatus","មានបញ្ហាបណ្ដោះអាសន្ន។ Backend កំពុងបន្តពីកង់ដែលបានរក្សាទុក...");await new Promise(resolve=>setTimeout(resolve,2500));continue}
+          }
+          throw new Error(job.error||"បកប្រែរឿងភាគមិនបាន");
+        }
         if(job.status==="completed"){completedJob=job;break}
         await new Promise(resolve=>setTimeout(resolve,5000));
       }
       if(!completedJob)throw new Error("ការងាររឿងភាគចំណាយពេលលើស ១២ ម៉ោង។ សូមពិនិត្យ Backend ម្តងទៀត។");
+      localStorage.removeItem("khmerLastVideoJobId");
       setProgress(88,"គ្រប់ភាគរួចរាល់ · កំពុងទាញយក MP4...",false);
       const download=await fetch(apiUrl("/api/jobs/"+encodeURIComponent(jobId)+"/video"));
       if(!download.ok){const d=await download.json().catch(()=>({}));throw new Error(d.error||"ទាញយក MP4 រឿងភាគមិនបាន")}
@@ -356,6 +365,40 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
     }finally{
       stopTimer();seriesBusy=false;$("seriesStart").disabled=false;
     }
+  });
+  $("resumeSeries").addEventListener("click",async()=>{
+    const jobId=localStorage.getItem("khmerLastVideoJobId");
+    if(!jobId){setStatus("seriesStatus","មិនមានលេខការងារចាស់សម្រាប់បន្តទេ។ សូមជ្រើសរើសវីដេអូ ហើយចាប់ផ្តើមម្តងទៀត។","error");return}
+    if(seriesBusy)return;
+    seriesBusy=true;$("resumeSeries").disabled=true;$("seriesStart").disabled=true;startTimer();
+    try{
+      await ensureBackend();
+      let completed=null;
+      for(let tries=0;tries<4320;tries++){
+        const response=await fetch(apiUrl("/api/jobs/"+encodeURIComponent(jobId)),{cache:"no-store"});
+        const job=await response.json();
+        if(job.status==="failed"&&job.canResume){
+          await fetch(apiUrl("/api/jobs/"+encodeURIComponent(jobId)+"/resume"),{method:"POST"});
+        }else if(job.status==="failed")throw new Error(job.error||"ការងារចាស់មិនអាចបន្តបាន");
+        else if(job.status==="completed"){completed=job;break}
+        setProgress(15+Math.max(0,Math.min(100,Number(job.progress)||0))*.7,job.message||"កំពុងបន្តការងារចាស់...",true);
+        setStatus("seriesStatus",job.message||"កំពុងបន្តការងារចាស់...");
+        await new Promise(resolve=>setTimeout(resolve,5000));
+      }
+      if(!completed)throw new Error("ការងារចាស់មិនទាន់បញ្ចប់ក្នុងរយៈពេល ៦ ម៉ោងទេ។");
+      const download=await fetch(apiUrl("/api/jobs/"+encodeURIComponent(jobId)+"/video"));
+      if(!download.ok)throw new Error("ទាញយក MP4 មិនបាន");
+      const blob=await download.blob();
+      if(blob.size<1024)throw new Error("MP4 មិនពេញលេញ");
+      dubBlob=blob;if(dubUrl)URL.revokeObjectURL(dubUrl);dubUrl=URL.createObjectURL(blob);
+      $("dubPlayer").src=dubUrl;$("dubResult").classList.remove("hidden");$("downloadDub").disabled=false;
+      const message=await saveBlobToPhone(blob,"Khmer-Resumed-Video.mp4","video/mp4");
+      await saveLibraryFile("Khmer-Resumed-Video.mp4",blob,"វីដេអូខ្មែរបន្តរួច");
+      localStorage.removeItem("khmerLastVideoJobId");
+      setProgress(100,"បន្ត និងបញ្ចប់រួចរាល់ 100%",false);
+      setStatus("seriesStatus","ការងារចាស់បានបញ្ចប់ និងទាញយក MP4 រួចរាល់។ "+message,"good");
+    }catch(err){setStatus("seriesStatus","បន្តមិនបាន៖ "+err.message,"error")}
+    finally{stopTimer();seriesBusy=false;$("resumeSeries").disabled=false;$("seriesStart").disabled=false}
   });
   $("videoFile").addEventListener("change",()=>{const files=Array.from($("videoFile").files||[]);if(!files.length)return;const f=files[0];if(originalUrl)URL.revokeObjectURL(originalUrl);originalUrl=URL.createObjectURL(f);$("originalVideo").src=originalUrl;$("originalWrap").classList.remove("hidden");$("previewPlaceholder").classList.add("hidden");const total=files.reduce((n,x)=>n+x.size,0);$("videoStatus").textContent=files.length===1?"បានជ្រើសរើស៖ "+f.name+" ("+(f.size/1048576).toFixed(1)+" MB)។":"បានជ្រើសរើស "+files.length+" វីដេអូតាមលំដាប់ · សរុប "+(total/1048576).toFixed(1)+" MB។ ចុច «បកប្រែវីដេអូ» ដើម្បីដំណើរការជាវគ្គ និងភ្ជាប់ MP4។";$("seriesFileList").textContent=files.map((x,i)=>(i+1)+". "+x.name+" · "+(x.size/1048576).toFixed(1)+" MB").join("\\n")+"\\nសរុប "+(total/1048576).toFixed(1)+" MB";$("segmentsArea").classList.add("hidden");$("dubResult").classList.add("hidden");setProgress(0,"ត្រៀមរួចរាល់ · "+files.length+" ឯកសារ",false);segments=[]});
   const blurMask=$("manualBlurMask"),blurWrap=$("originalWrap");

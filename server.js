@@ -44,9 +44,15 @@ function loadJobsFromDisk() {
     for (const item of arr) {
       if (item && item.id) {
         if (item.status === "processing" || item.status === "queued") {
-          item.status = "failed";
-          item.error = "Server បានចាប់ផ្តើមឡើងវិញ សូមចុចបកប្រែម្តងទៀត";
-          item.message = item.error;
+          if (item.input && fs.existsSync(item.input)) {
+            item.status = "queued";
+            item.error = null;
+            item.message = "Server បានចាប់ផ្តើមឡើងវិញ · កំពុងរៀបចំបន្តពីចំណុចដែលបានរក្សាទុក";
+          } else {
+            item.status = "failed";
+            item.error = "រកមិនឃើញឯកសារដើមសម្រាប់បន្តការងារ។ សូមផ្ទុកវីដេអូម្តងទៀត។";
+            item.message = item.error;
+          }
         }
         jobs.set(item.id, item);
       }
@@ -706,44 +712,93 @@ function updateJob(job, status, progress, message) {
   saveJobsToDisk();
 }
 
+async function retryChunkOperation(job, chunkIndex, label, operation, maxAttempts = 3) {
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      if (attempt > 1) {
+        updateJob(job, "processing", job.progress, `${label} · សាកល្បងម្ដងទៀត ${attempt}/${maxAttempts}...`);
+        await sleep(Math.min(12000, 2500 * (attempt - 1)));
+      }
+      return await operation(attempt);
+    } catch (err) {
+      lastError = err;
+      console.error(`[ChunkRetry] job=${job.id} chunk=${chunkIndex + 1} attempt=${attempt}: ${err.message}`);
+      if (attempt < maxAttempts) {
+        updateJob(job, "processing", job.progress, `${label} មានបញ្ហា · កំពុងសាកល្បងម្ដងទៀត ${attempt + 1}/${maxAttempts}`);
+      }
+    }
+  }
+  throw new Error(`${label} បរាជ័យក្រោយសាកល្បង ${maxAttempts} ដង៖ ${lastError?.message || "Unknown error"}`);
+}
+
+async function readChunkCheckpoint(job) {
+  const checkpointPath = path.join(job.work, "chunk-checkpoint.json");
+  try {
+    const parsed = JSON.parse(await fs.promises.readFile(checkpointPath, "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+async function writeChunkCheckpoint(job, checkpoint) {
+  const checkpointPath = path.join(job.work, "chunk-checkpoint.json");
+  const tempPath = checkpointPath + ".tmp";
+  await fs.promises.writeFile(tempPath, JSON.stringify(checkpoint), "utf8");
+  await fs.promises.rename(tempPath, checkpointPath);
+  saveJobsToDisk();
+}
+
 async function processChunkPipeline(job, chunkPaths) {
   const dubbedOutputs = [];
   const allSegments = [];
+  const checkpoint = await readChunkCheckpoint(job);
   let timeOffset = 0;
+  job.totalChunks = chunkPaths.length;
+  job.completedChunks = 0;
 
-  try {
-    for (let i = 0; i < chunkPaths.length; i++) {
-      const chunkPath = chunkPaths[i];
-      const total = chunkPaths.length;
-      const chunkStartPct = Math.round((i / total) * 88) + 6;
-      const chunkSpanPct = Math.max(8, Math.floor(88 / total));
-      const label = total > 1 ? `វគ្គទី ${i + 1}/${total}` : "វីដេអូ";
+  for (let i = 0; i < chunkPaths.length; i++) {
+    const chunkPath = chunkPaths[i];
+    const total = chunkPaths.length;
+    const chunkStartPct = Math.round((i / total) * 88) + 6;
+    const chunkSpanPct = Math.max(1, Math.floor(88 / total));
+    const label = total > 1 ? `វគ្គទី ${i + 1}/${total}` : "វីដេអូ";
+    const partOut = path.join(job.work, `dubbed-${String(i).padStart(3, "0")}.mp4`);
+    const saved = checkpoint[String(i)];
 
-      updateJob(job, "processing", chunkStartPct, `កំពុងស្កេន និងបកប្រែ${label}...`);
-      const chunkDuration = await getMediaDurationSeconds(chunkPath);
+    if (saved && saved.done && fs.existsSync(partOut) && (await fs.promises.stat(partOut)).size > 1024) {
+      for (const seg of (saved.segments || [])) allSegments.push(seg);
+      timeOffset += Number(saved.duration) || 0;
+      dubbedOutputs.push(partOut);
+      job.completedChunks++;
+      updateJob(job, "processing", Math.min(94, Math.round(6 + (job.completedChunks / total) * 88)), `បានរក្សាទុក ${job.completedChunks}/${total} វគ្គ · បន្តទៅ ${label}`);
+      continue;
+    }
 
-      const analysis = await analyzeVideoWithFallback(chunkPath, `part-${i + 1}.mp4`, (subPct) => {
+    const chunkDuration = await getMediaDurationSeconds(chunkPath);
+    const analysis = await retryChunkOperation(job, i, `វិភាគ ${label}`, () =>
+      analyzeVideoWithFallback(chunkPath, `part-${i + 1}.mp4`, (subPct) => {
         const mapped = chunkStartPct + Math.round((subPct / 100) * (chunkSpanPct * 0.55));
-        updateJob(job, "processing", Math.min(92, mapped), `AI កំពុងបកប្រែ${label}...`);
-      });
+        updateJob(job, "processing", Math.min(92, mapped), `AI កំពុងបកប្រែ ${label}...`);
+      })
+    );
 
-      if (!job.provider) job.provider = analysis.provider;
-      if (!job.videoTitle && analysis.videoTitle) job.videoTitle = analysis.videoTitle;
-      if (!job.sourceLanguage && analysis.sourceLanguage) job.sourceLanguage = analysis.sourceLanguage;
+    if (!job.provider) job.provider = analysis.provider;
+    if (!job.videoTitle && analysis.videoTitle) job.videoTitle = analysis.videoTitle;
+    if (!job.sourceLanguage && analysis.sourceLanguage) job.sourceLanguage = analysis.sourceLanguage;
 
-      for (const seg of analysis.segments) {
-        allSegments.push({
-          start: Number((seg.start + timeOffset).toFixed(2)),
-          end: Number((seg.end + timeOffset).toFixed(2)),
-          speaker: seg.speaker,
-          text: seg.text
-        });
-      }
+    const shiftedSegments = analysis.segments.map((seg) => ({
+      start: Number((seg.start + timeOffset).toFixed(2)),
+      end: Number((seg.end + timeOffset).toFixed(2)),
+      speaker: seg.speaker,
+      text: seg.text
+    }));
+    const partWork = path.join(job.work, `w-${i}`);
 
-      const partOut = path.join(job.work, `dubbed-${String(i).padStart(3, "0")}.mp4`);
-      const partWork = path.join(job.work, `w-${i}`);
-
-      await createDubbedVideo({
+    await retryChunkOperation(job, i, `បង្កើតសំឡេងខ្មែរ ${label}`, async () => {
+      await fs.promises.unlink(partOut).catch(() => {});
+      return createDubbedVideo({
         inputPath: chunkPath,
         outputPath: partOut,
         segments: analysis.segments,
@@ -754,36 +809,44 @@ async function processChunkPipeline(job, chunkPaths) {
         workDir: partWork,
         onProgress: (subPct) => {
           const mapped = chunkStartPct + Math.round((chunkSpanPct * 0.55) + ((subPct / 100) * (chunkSpanPct * 0.4)));
-          updateJob(job, "processing", Math.min(93, mapped), `កំពុងបញ្ចូលសំឡេងខ្មែរ${label}...`);
+          updateJob(job, "processing", Math.min(93, mapped), `កំពុងបញ្ចូលសំឡេងខ្មែរ ${label}...`);
         }
       });
+    });
 
-      dubbedOutputs.push(partOut);
-      timeOffset += chunkDuration > 0 ? chunkDuration : (analysis.segments[analysis.segments.length - 1]?.end || 0);
-      await fs.promises.unlink(chunkPath).catch(() => {});
-    }
-
-    job.segments = allSegments;
-
-    if (dubbedOutputs.length === 1) {
-      return dubbedOutputs[0];
-    }
-
-    updateJob(job, "processing", 95, `កំពុងភ្ជាប់ទាំង ${dubbedOutputs.length} វគ្គជាវីដេអូ MP4 តែមួយ...`);
-    const listPath = path.join(job.work, "concat.txt");
-    const listBody = dubbedOutputs.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n");
-    await fs.promises.writeFile(listPath, listBody, "utf8");
-    const finalOut = path.join(job.work, `khmer-full-${job.id}.mp4`);
-    await runFfmpeg(["-y", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy", "-movflags", "+faststart", finalOut]);
-
-    for (const p of dubbedOutputs) await fs.promises.unlink(p).catch(() => {});
-    return finalOut;
-  } catch (err) {
-    for (const p of dubbedOutputs) await fs.promises.unlink(p).catch(() => {});
-    throw err;
+    const outStat = await fs.promises.stat(partOut);
+    if (outStat.size <= 1024) throw new Error(`${label}: ឯកសារ MP4 មិនពេញលេញ`);
+    allSegments.push(...shiftedSegments);
+    const durationToSave = chunkDuration > 0 ? chunkDuration : (analysis.segments[analysis.segments.length - 1]?.end || 0);
+    checkpoint[String(i)] = {
+      done: true,
+      duration: durationToSave,
+      segments: shiftedSegments,
+      output: path.basename(partOut),
+      bytes: outStat.size
+    };
+    await writeChunkCheckpoint(job, checkpoint);
+    dubbedOutputs.push(partOut);
+    timeOffset += durationToSave;
+    job.completedChunks++;
+    job.chunkProgress = { completed: job.completedChunks, total, current: i + 1 };
+    updateJob(job, "processing", Math.min(94, Math.round(6 + (job.completedChunks / total) * 88)), `បានបញ្ចប់ ${job.completedChunks}/${total} វគ្គ · ${label}`);
   }
-}
 
+  job.segments = allSegments;
+  job.chunkProgress = { completed: chunkPaths.length, total: chunkPaths.length, current: chunkPaths.length };
+  if (dubbedOutputs.length === 1) return dubbedOutputs[0];
+
+  updateJob(job, "processing", 95, `កំពុងភ្ជាប់ទាំង ${dubbedOutputs.length} វគ្គជាវីដេអូ MP4 តែមួយ...`);
+  const listPath = path.join(job.work, "concat.txt");
+  const listBody = dubbedOutputs.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\\n");
+  await fs.promises.writeFile(listPath, listBody, "utf8");
+  const finalOut = path.join(job.work, `khmer-full-${job.id}.mp4`);
+  await runFfmpeg(["-y", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy", "-movflags", "+faststart", finalOut]);
+  const finalStat = await fs.promises.stat(finalOut);
+  if (finalStat.size <= 1024) throw new Error("ឯកសារ MP4 ចុងក្រោយមិនពេញលេញ");
+  return finalOut;
+}
 async function processVideoJob(job) {
   if (activeMediaJobId) throw new Error("មានការងារវីដេអូមួយកំពុងដំណើរការរួចហើយ");
   activeMediaJobId = job.id;
@@ -794,15 +857,16 @@ async function processVideoJob(job) {
     await fs.promises.mkdir(job.work, { recursive: true });
 
     chunkPaths = await splitVideoIntoChunks(job.input, path.join(job.work, "split-0"), AUTO_CHUNK_SECONDS);
-    if (chunkPaths[0] !== job.input) {
-      await fs.promises.unlink(job.input).catch(() => {});
-    }
+    job.chunkFiles = chunkPaths;
+    saveJobsToDisk();
 
     const finalOut = await processChunkPipeline(job, chunkPaths);
     job.output = finalOut;
     job.finishedAt = Date.now();
     updateJob(job, "completed", 100, "បកប្រែវីដេអូរួចរាល់ 100%");
     console.log(`[VideoJob] Completed ${job.id}`);
+    await fs.promises.unlink(job.input).catch(() => {});
+    for (const c of chunkPaths) await fs.promises.unlink(c).catch(() => {});
   } catch (err) {
     console.error(`[VideoJob] Failed ${job.id}: ${err.message}`);
     job.error = err.message || "មានបញ្ហាក្នុងការបកប្រែវីដេអូ";
@@ -810,40 +874,42 @@ async function processVideoJob(job) {
     updateJob(job, "failed", job.progress, job.error);
   } finally {
     if (activeMediaJobId === job.id) activeMediaJobId = null;
-    await fs.promises.unlink(job.input).catch(() => {});
-    for (const c of chunkPaths) await fs.promises.unlink(c).catch(() => {});
   }
 }
 
 async function processSeriesJob(job, files) {
   if (activeMediaJobId) throw new Error("មានការងារវីដេអូមួយកំពុងដំណើរការរួចហើយ");
   activeMediaJobId = job.id;
-  const allChunks = [];
+  let allChunks = Array.isArray(job.chunkFiles) ? job.chunkFiles.filter((p) => fs.existsSync(p)) : [];
   try {
     await fs.promises.mkdir(job.work, { recursive: true });
-    updateJob(job, "processing", 4, "កំពុងកាត់វីដេអូជាវគ្គ ១០ នាទីដោយស្វ័យប្រវត្តិ...");
-
-    for (let i = 0; i < files.length; i++) {
-      const f = files[i];
-      const parts = await splitVideoIntoChunks(f.path, path.join(job.work, `split-${i}`), job.chunkSeconds || AUTO_CHUNK_SECONDS);
-      allChunks.push(...parts);
-      if (parts[0] !== f.path) {
-        await fs.promises.unlink(f.path).catch(() => {});
+    const sourceFiles = files || (job.seriesFiles || []).map((p) => ({ path: p }));
+    if (!sourceFiles.length) throw new Error("រកមិនឃើញឯកសារដើមសម្រាប់បន្តការងាររឿងភាគទេ");
+    if (!allChunks.length) {
+      updateJob(job, "processing", 4, "កំពុងកាត់វីដេអូជាកង់ៗដោយស្វ័យប្រវត្តិ...");
+      for (let i = 0; i < sourceFiles.length; i++) {
+        const f = sourceFiles[i];
+        if (!fs.existsSync(f.path)) throw new Error("បាត់ឯកសារដើម៖ " + (f.originalname || f.path));
+        const parts = await splitVideoIntoChunks(f.path, path.join(job.work, `split-${i}`), job.chunkSeconds || AUTO_CHUNK_SECONDS);
+        allChunks.push(...parts);
       }
+      job.chunkFiles = allChunks;
+      await writeChunkCheckpoint(job, await readChunkCheckpoint(job));
     }
-
+    job.seriesFiles = sourceFiles.map((f) => f.path);
+    saveJobsToDisk();
     const finalOut = await processChunkPipeline(job, allChunks);
     job.output = finalOut;
     job.finishedAt = Date.now();
     updateJob(job, "completed", 100, `បកប្រែ និងភ្ជាប់ទាំង ${allChunks.length} វគ្គរួចរាល់ 100%`);
+    for (const f of sourceFiles) await fs.promises.unlink(f.path).catch(() => {});
+    for (const c of allChunks) await fs.promises.unlink(c).catch(() => {});
   } catch (err) {
     job.error = err.message || "មានបញ្ហាក្នុងការបកប្រែ និងភ្ជាប់រឿង";
     job.finishedAt = Date.now();
     updateJob(job, "failed", job.progress, job.error);
   } finally {
     if (activeMediaJobId === job.id) activeMediaJobId = null;
-    for (const f of files) await fs.promises.unlink(f.path).catch(() => {});
-    for (const c of allChunks) await fs.promises.unlink(c).catch(() => {});
   }
 }
 
@@ -902,6 +968,7 @@ app.post(["/api/series/jobs", "/api/translate-series", "/api/batch-video", "/api
     const chunkSeconds = Math.max(30, Math.min(600, Number(req.body?.chunkSeconds) || 300));
     const label = files.length === 1 ? files[0].originalname : `${files.length} ភាគ`;
     const job = createJob(jobs, files[0].path, label, voice);
+    job.seriesFiles = files.map((f) => f.path);
     job.chunkSeconds = chunkSeconds;
     try {
       const mask = req.body?.manualMask ? JSON.parse(req.body.manualMask) : null;
@@ -931,6 +998,41 @@ app.post(["/api/series/jobs", "/api/translate-series", "/api/batch-video", "/api
 app.use(require('./studio-routes'));
 
 
+app.post("/api/jobs/:id/resume", (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ ok: false, error: "រកមិនឃើញការងារនេះទេ" });
+  if (activeMediaJobId) return res.status(409).json({ ok: false, error: "មានការងារផ្សេងកំពុងដំណើរការ សូមរង់ចាំ" });
+  if (!job.input || !fs.existsSync(job.input)) return res.status(410).json({ ok: false, error: "រកមិនឃើញវីដេអូដើមសម្រាប់បន្តទេ។ សូមផ្ទុកវីដេអូម្តងទៀត។" });
+  if (job.status === "completed") return res.json({ ok: true, status: job.status, jobId: job.id });
+  job.error = null;
+  job.finishedAt = null;
+  updateJob(job, "queued", job.progress || 0, "កំពុងបន្តពីវគ្គដែលបានរក្សាទុក...");
+  if (Array.isArray(job.seriesFiles) && job.seriesFiles.length) {
+    processSeriesJob(job, null).catch((err) => console.error("[ResumeSeriesJob]", err.message));
+  } else {
+    processVideoJob(job).catch((err) => console.error("[ResumeJob]", err.message));
+  }
+  return res.status(202).json({ ok: true, status: "queued", jobId: job.id, message: job.message });
+});
+
+app.get("/api/jobs/:id/chunks", (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ ok: false, error: "រកមិនឃើញការងារនេះទេ" });
+  const checkpoint = (() => {
+    try { return JSON.parse(fs.readFileSync(path.join(job.work, "chunk-checkpoint.json"), "utf8")); }
+    catch (_) { return {}; }
+  })();
+  const chunks = Array.from({ length: Number(job.totalChunks) || (job.chunkFiles || []).length }, (_, index) => {
+    const item = checkpoint[String(index)];
+    return {
+      index: index + 1,
+      status: item && item.done ? "completed" : (index + 1 === (job.chunkProgress?.current || 0) ? "processing" : "queued"),
+      duration: item?.duration || null
+    };
+  });
+  res.json({ ok: true, jobId: job.id, status: job.status, completed: job.completedChunks || 0, total: job.totalChunks || chunks.length, chunks });
+});
+
 app.get(["/api/jobs/:id", "/api/video/jobs/:id", "/api/status/:id", "/api/video/status/:id", "/api/tasks/:id"], (req, res) => {
   const job = jobs.get(req.params.id);
   if (!job) {
@@ -956,6 +1058,10 @@ app.get(["/api/jobs/:id", "/api/video/jobs/:id", "/api/status/:id", "/api/video/
     done: job.status === "completed" || job.status === "failed",
     progress: job.progress,
     message: job.message,
+    completedChunks: job.completedChunks || 0,
+    totalChunks: job.totalChunks || 0,
+    chunkProgress: job.chunkProgress || null,
+    canResume: job.status === "failed" && Boolean(job.input && fs.existsSync(job.input)),
     videoUrl,
     downloadUrl: videoUrl,
     outputUrl: videoUrl,
@@ -1128,4 +1234,17 @@ app.listen(PORT, "0.0.0.0", () => {
   console.log(`Server running on port ${PORT}`);
   console.log(`Gemini configured: ${Boolean(API_KEY)}`);
   console.log("================================");
+  setTimeout(() => {
+    for (const job of jobs.values()) {
+      if ((job.status === "queued" || job.status === "processing") && job.input && fs.existsSync(job.input) && !activeMediaJobId) {
+        job.error = null;
+        updateJob(job, "queued", job.progress || 0, "រកឃើញការងារមិនទាន់ចប់ · កំពុងបន្តពីវគ្គដែលបានរក្សាទុក...");
+        if (Array.isArray(job.seriesFiles) && job.seriesFiles.length) {
+          processSeriesJob(job, null).catch((err) => console.error("[AutoResumeSeries]", err.message));
+        } else {
+          processVideoJob(job).catch((err) => console.error("[AutoResume]", err.message));
+        }
+      }
+    }
+  }, 1500);
 });
