@@ -275,7 +275,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
 
   let seriesBusy=false;
   $("seriesFiles").addEventListener("change",()=>{
-    const files=Array.from($("videoFile").files||[]);
+    const files=Array.from($("seriesFiles").files||[]);
     const total=files.reduce((sum,file)=>sum+file.size,0);
     $("seriesFileList").textContent=files.length
       ? files.map((file,index)=>(index+1)+". "+file.name+" ("+(file.size/1048576).toFixed(1)+" MB)").join("\n")+"\\nសរុប៖ "+(total/1048576).toFixed(1)+" MB"
@@ -308,20 +308,19 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
       const started=Date.now();
       let completedJob=null;
       while(Date.now()-started<12*60*60*1000){
-        const response=await fetch(apiUrl("/api/series/jobs/"+encodeURIComponent(jobId)),{cache:"no-store"});
+        const response=await fetch(apiUrl("/api/jobs/"+encodeURIComponent(jobId)),{cache:"no-store"});
         const job=await response.json().catch(()=>({}));
         if(!response.ok)throw new Error(job.error||"មិនអាចពិនិត្យស្ថានភាពរឿងភាគបាន");
-        const current=Number(job.currentEpisode)||0,totalEpisodes=Number(job.totalEpisodes)||files.length;
-        const pct=15+((current?current-1:0)/totalEpisodes)*70;
-        setProgress(pct,"កំពុងបកប្រែភាគ "+current+"/"+totalEpisodes+" · "+(job.stage||"processing"),true);
-        setStatus("seriesStatus",job.episodes?.map((episode,index)=>(index+1)+". "+episode.name+" — "+(episode.status==="completed"?"រួចរាល់":episode.status==="processing"?"កំពុងបកប្រែ":"រង់ចាំ")).join("\n")||"កំពុងដំណើរការ...");
+        const pct=15+(Math.max(0,Math.min(100,Number(job.progress)||0))*.70);
+        setProgress(pct,job.message||("កំពុងបកប្រែរឿងភាគ "+files.length+" ភាគ..."),true);
+        setStatus("seriesStatus",files.map((file,index)=>(index+1)+". "+file.name+" — "+(index===0?"ដំណើរការតាមលំដាប់":"រង់ចាំតាមលំដាប់")).join("\n")+"\n\n"+(job.message||"កំពុងដំណើរការ..."));
         if(job.status==="failed")throw new Error(job.error||"បកប្រែរឿងភាគមិនបាន");
         if(job.status==="completed"){completedJob=job;break}
         await new Promise(resolve=>setTimeout(resolve,5000));
       }
       if(!completedJob)throw new Error("ការងាររឿងភាគចំណាយពេលលើស ១២ ម៉ោង។ សូមពិនិត្យ Backend ម្តងទៀត។");
       setProgress(88,"គ្រប់ភាគរួចរាល់ · កំពុងទាញយក MP4...",false);
-      const download=await fetch(apiUrl("/api/series/jobs/"+encodeURIComponent(jobId)+"/download"));
+      const download=await fetch(apiUrl("/api/jobs/"+encodeURIComponent(jobId)+"/video"));
       if(!download.ok){const d=await download.json().catch(()=>({}));throw new Error(d.error||"ទាញយក MP4 រឿងភាគមិនបាន")}
       const blob=await download.blob();
       if(!blob||blob.size<1024)throw new Error("ឯកសារ MP4 ចុងក្រោយទទេ ឬមិនពេញលេញ");
