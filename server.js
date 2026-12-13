@@ -610,6 +610,14 @@ async function createDubbedVideo(options) {
     // OCR replacement: AI returns normalized boxes (0..1). Delogo softly removes
     // the original Chinese caption, then drawtext writes its Khmer translation.
     const videoFilters = [];
+    if (options.manualMask && options.manualMask.enabled !== false) {
+      const m = options.manualMask;
+      const mx = Math.max(0, Math.min(0.98, Number(m.x) || 0));
+      const my = Math.max(0, Math.min(0.98, Number(m.y) || 0));
+      const mw = Math.max(0.02, Math.min(1 - mx, Number(m.w) || 0.22));
+      const mh = Math.max(0.02, Math.min(1 - my, Number(m.h) || 0.09));
+      videoFilters.push(`drawbox=x='iw*${mx}':y='ih*${my}':w='iw*${mw}':h='ih*${mh}':color=black@0.88:t=fill`);
+    }
     const fontFile = "/usr/share/fonts/truetype/noto/NotoSansKhmer-Regular.ttf";
     const safeTitle = String(videoTitle || "").trim().slice(0, 100);
     const escapeFilterPath = (value) => String(value).replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
@@ -727,6 +735,7 @@ async function processChunkPipeline(job, chunkPaths) {
         segments: analysis.segments,
         videoTitle: i === 0 ? analysis.videoTitle : "",
         onScreenText: analysis.onScreenText || [],
+        manualMask: job.manualMask,
         voice: job.voice,
         workDir: partWork,
         onProgress: (subPct) => {
@@ -880,6 +889,12 @@ app.post(["/api/series/jobs", "/api/translate-series", "/api/batch-video", "/api
     const label = files.length === 1 ? files[0].originalname : `${files.length} ភាគ`;
     const job = createJob(jobs, files[0].path, label, voice);
     job.chunkSeconds = chunkSeconds;
+    try {
+      const mask = req.body?.manualMask ? JSON.parse(req.body.manualMask) : null;
+      if (mask && [mask.x, mask.y, mask.w, mask.h].every(v => Number.isFinite(Number(v)))) {
+        job.manualMask = { x: Number(mask.x), y: Number(mask.y), w: Number(mask.w), h: Number(mask.h) };
+      }
+    } catch (_) {}
     saveJobsToDisk();
     processSeriesJob(job, files).catch(() => {});
     res.status(202).json({
