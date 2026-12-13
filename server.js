@@ -882,32 +882,36 @@ async function processVideoJob(job) {
 async function processSeriesJob(job, files) {
   if (activeMediaJobId) throw new Error("មានការងារវីដេអូមួយកំពុងដំណើរការរួចហើយ");
   activeMediaJobId = job.id;
-  const allChunks = [];
+  let allChunks = Array.isArray(job.chunkFiles) ? job.chunkFiles.filter((p) => fs.existsSync(p)) : [];
   try {
     await fs.promises.mkdir(job.work, { recursive: true });
-    updateJob(job, "processing", 4, "កំពុងកាត់វីដេអូជាវគ្គ ១០ នាទីដោយស្វ័យប្រវត្តិ...");
-
-    for (let i = 0; i < files.length; i++) {
-      const f = files[i];
-      const parts = await splitVideoIntoChunks(f.path, path.join(job.work, `split-${i}`), job.chunkSeconds || AUTO_CHUNK_SECONDS);
-      allChunks.push(...parts);
-      if (parts[0] !== f.path) {
-        await fs.promises.unlink(f.path).catch(() => {});
+    const sourceFiles = files || (job.seriesFiles || []).map((p) => ({ path: p }));
+    if (!sourceFiles.length) throw new Error("រកមិនឃើញឯកសារដើមសម្រាប់បន្តការងាររឿងភាគទេ");
+    if (!allChunks.length) {
+      updateJob(job, "processing", 4, "កំពុងកាត់វីដេអូជាកង់ៗដោយស្វ័យប្រវត្តិ...");
+      for (let i = 0; i < sourceFiles.length; i++) {
+        const f = sourceFiles[i];
+        if (!fs.existsSync(f.path)) throw new Error("បាត់ឯកសារដើម៖ " + (f.originalname || f.path));
+        const parts = await splitVideoIntoChunks(f.path, path.join(job.work, `split-${i}`), job.chunkSeconds || AUTO_CHUNK_SECONDS);
+        allChunks.push(...parts);
       }
+      job.chunkFiles = allChunks;
+      await writeChunkCheckpoint(job, await readChunkCheckpoint(job));
     }
-
+    job.seriesFiles = sourceFiles.map((f) => f.path);
+    saveJobsToDisk();
     const finalOut = await processChunkPipeline(job, allChunks);
     job.output = finalOut;
     job.finishedAt = Date.now();
     updateJob(job, "completed", 100, `បកប្រែ និងភ្ជាប់ទាំង ${allChunks.length} វគ្គរួចរាល់ 100%`);
+    for (const f of sourceFiles) await fs.promises.unlink(f.path).catch(() => {});
+    for (const c of allChunks) await fs.promises.unlink(c).catch(() => {});
   } catch (err) {
     job.error = err.message || "មានបញ្ហាក្នុងការបកប្រែ និងភ្ជាប់រឿង";
     job.finishedAt = Date.now();
     updateJob(job, "failed", job.progress, job.error);
   } finally {
     if (activeMediaJobId === job.id) activeMediaJobId = null;
-    for (const f of files) await fs.promises.unlink(f.path).catch(() => {});
-    for (const c of allChunks) await fs.promises.unlink(c).catch(() => {});
   }
 }
 
@@ -966,6 +970,7 @@ app.post(["/api/series/jobs", "/api/translate-series", "/api/batch-video", "/api
     const chunkSeconds = Math.max(30, Math.min(600, Number(req.body?.chunkSeconds) || 300));
     const label = files.length === 1 ? files[0].originalname : `${files.length} ភាគ`;
     const job = createJob(jobs, files[0].path, label, voice);
+    job.seriesFiles = files.map((f) => f.path);
     job.chunkSeconds = chunkSeconds;
     try {
       const mask = req.body?.manualMask ? JSON.parse(req.body.manualMask) : null;
@@ -1004,7 +1009,11 @@ app.post("/api/jobs/:id/resume", (req, res) => {
   job.error = null;
   job.finishedAt = null;
   updateJob(job, "queued", job.progress || 0, "កំពុងបន្តពីវគ្គដែលបានរក្សាទុក...");
-  processVideoJob(job).catch((err) => console.error("[ResumeJob]", err.message));
+  if (Array.isArray(job.seriesFiles) && job.seriesFiles.length) {
+    processSeriesJob(job, null).catch((err) => console.error("[ResumeSeriesJob]", err.message));
+  } else {
+    processVideoJob(job).catch((err) => console.error("[ResumeJob]", err.message));
+  }
   return res.status(202).json({ ok: true, status: "queued", jobId: job.id, message: job.message });
 });
 
