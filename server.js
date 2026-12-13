@@ -858,9 +858,8 @@ async function processVideoJob(job) {
     await fs.promises.mkdir(job.work, { recursive: true });
 
     chunkPaths = await splitVideoIntoChunks(job.input, path.join(job.work, "split-0"), AUTO_CHUNK_SECONDS);
-    if (chunkPaths[0] !== job.input) {
-      await fs.promises.unlink(job.input).catch(() => {});
-    }
+    job.chunkFiles = chunkPaths;
+    saveJobsToDisk();
 
     const finalOut = await processChunkPipeline(job, chunkPaths);
     job.output = finalOut;
@@ -1223,7 +1222,11 @@ app.listen(PORT, "0.0.0.0", () => {
       if ((job.status === "queued" || job.status === "processing") && job.input && fs.existsSync(job.input) && !activeMediaJobId) {
         job.error = null;
         updateJob(job, "queued", job.progress || 0, "រកឃើញការងារមិនទាន់ចប់ · កំពុងបន្តពីវគ្គដែលបានរក្សាទុក...");
-        processVideoJob(job).catch((err) => console.error("[AutoResume]", err.message));
+        if (Array.isArray(job.seriesFiles) && job.seriesFiles.length) {
+          processSeriesJob(job, null).catch((err) => console.error("[AutoResumeSeries]", err.message));
+        } else {
+          processVideoJob(job).catch((err) => console.error("[AutoResume]", err.message));
+        }
       }
     }
   }, 1500);
