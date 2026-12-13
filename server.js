@@ -859,7 +859,7 @@ app.post(["/api/translate-video", "/api/video/translate", "/api/jobs/video", "/a
   }
 });
 
-app.post(["/api/translate-series", "/api/batch-video", "/api/merge-episodes", "/api/jobs/series", "/api/video/series", "/api/video/batch"], upload.any(), (req, res) => {
+app.post(["/api/series/jobs", "/api/translate-series", "/api/batch-video", "/api/merge-episodes", "/api/jobs/series", "/api/video/series", "/api/video/batch"], upload.any(), (req, res) => {
   try {
     const files = Array.isArray(req.files) ? req.files : [];
     if (!files.length) {
