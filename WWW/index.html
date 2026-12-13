@@ -356,7 +356,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
   }
   function requestDubbedVideo(form,onUpload,onServer,onDownload){
     return new Promise((resolve,reject)=>{
-      const upload=new XMLHttpRequest();upload.open("POST",apiUrl("/api/video/jobs"));upload.responseType="json";upload.timeout=30*60*1000;
+      const upload=new XMLHttpRequest();upload.open("POST",apiUrl("/api/video/jobs"));upload.responseType="json";upload.timeout=60*60*1000;
       upload.upload.onprogress=e=>{if(e.lengthComputable)onUpload(Math.round(e.loaded/e.total*100))};
       upload.onload=async()=>{
         let data=upload.response;
@@ -396,8 +396,8 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
           }
         };
         poll();
-      };      upload.onerror=()=>reject(new Error("បញ្ហាបណ្ដាញ ឬការភ្ជាប់ Backend"));
-      upload.ontimeout=()=>reject(new Error("ការផ្ទុកវីដេអូចំណាយពេលលើស 15 នាទី"));
+      };      upload.onerror=()=>{const selected=form.get("video");const size=selected&&selected.size?` (${(selected.size/1048576).toFixed(1)} MB)`:"";reject(new Error("ការផ្ទុកវីដេអូត្រូវបានផ្ដាច់ដោយបណ្ដាញ ឬ Server"+size+"។ សូមពិនិត្យអ៊ីនធឺណិត និង Render Logs; បើ Server មិនមាន log នៅពេលចុចផ្ទុក នោះសំណើមិនទាន់ទៅដល់ Backend ទេ។"))};
+      upload.ontimeout=()=>reject(new Error("ការផ្ទុកវីដេអូចំណាយពេលលើស 60 នាទី។ សូមពិនិត្យស្ថានភាពបណ្ដាញ និងទំហំឯកសារ។"));
       upload.onabort=()=>reject(new Error("ការផ្ទុកត្រូវបានបោះបង់"));
       upload.send(form);
     });
