@@ -66,6 +66,11 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
 .video-wrap:has(video[src]) .preview-placeholder{display:none}
 .video-wrap .subtitle{z-index:2;bottom:12%;font-size:18px}
 #manualBlurMask{position:absolute;z-index:5;left:39%;top:43%;width:22%;height:9%;background:rgba(20,25,30,.82);border:2px dashed #22f3c8;border-radius:5px;touch-action:none;cursor:move;display:none;box-shadow:0 0 0 9999px transparent}
+#manualBlurMask .resize-handle{position:absolute;width:18px;height:18px;background:#22f3c8;border:2px solid #fff;border-radius:50%;z-index:2;touch-action:none}
+#manualBlurMask .resize-handle.nw{left:-9px;top:-9px;cursor:nwse-resize}
+#manualBlurMask .resize-handle.ne{right:-9px;top:-9px;cursor:nesw-resize}
+#manualBlurMask .resize-handle.sw{left:-9px;bottom:-9px;cursor:nesw-resize}
+#manualBlurMask .resize-handle.se{right:-9px;bottom:-9px;cursor:nwse-resize}
 #manualBlurMask:after{content:"អូសទីនេះ";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700;pointer-events:none}
 .video-wrap.mask-edit #manualBlurMask{display:block}
 .time-row{color:#d1d3e7}
@@ -125,7 +130,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
     </select></div>
     <div class="field"><label for="voiceGender">សំឡេងខ្មែរ</label><select id="voiceGender"><option value="female">សំឡេងស្រី</option><option value="male">សំឡេងប្រុស</option></select></div>
   </div>
-  <div class="video-wrap" id="originalWrap"><video id="originalVideo" controls playsinline></video><div class="preview-placeholder" id="previewPlaceholder">9:16 Video Preview<br>ជ្រើសរើសវីដេអូ ដើម្បីមើល Preview</div><div class="subtitle" id="subtitlePreview"></div><div id="manualBlurMask" aria-label="អូសផ្ទាំងព្រិល"></div></div>
+  <div class="video-wrap" id="originalWrap"><video id="originalVideo" controls playsinline></video><div class="preview-placeholder" id="previewPlaceholder">9:16 Video Preview<br>ជ្រើសរើសវីដេអូ ដើម្បីមើល Preview</div><div class="subtitle" id="subtitlePreview"></div><div id="manualBlurMask" aria-label="អូសផ្ទាំងព្រិល"><span class="resize-handle nw" data-resize="nw"></span><span class="resize-handle ne" data-resize="ne"></span><span class="resize-handle sw" data-resize="sw"></span><span class="resize-handle se" data-resize="se"></span></div></div>
   <div class="field" style="margin-top:10px">
     <label>🟦 ផ្ទាំងព្រិលបិទអក្សរ — អូសដាក់ទីតាំងដោយម្រាមដៃ</label>
     <div class="row"><label><input id="maskEnabled" type="checkbox" checked> បើកផ្ទាំងព្រិលដោយដៃ</label><label>ទំហំ <input id="maskSize" type="range" min="8" max="60" value="22"></label></div>
@@ -358,8 +363,29 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
   function placeMask(){blurMask.style.left=(maskRect.x*100)+"%";blurMask.style.top=(maskRect.y*100)+"%";blurMask.style.width=(maskRect.w*100)+"%";blurMask.style.height=(maskRect.h*100)+"%"}
   $("maskEnabled").addEventListener("change",()=>blurWrap.classList.toggle("mask-edit",$("maskEnabled").checked));
   $("maskSize").addEventListener("input",e=>{maskRect.w=Number(e.target.value)/100;maskRect.h=Math.max(.05,maskRect.w*.42);maskRect.x=Math.min(maskRect.x,1-maskRect.w);maskRect.y=Math.min(maskRect.y,1-maskRect.h);placeMask()});
-  blurMask.addEventListener("pointerdown",e=>{const r=blurWrap.getBoundingClientRect();maskDrag={dx:e.clientX-r.left-maskRect.x*r.width,dy:e.clientY-r.top-maskRect.y*r.height,w:r.width,h:r.height};blurMask.setPointerCapture(e.pointerId);e.preventDefault()});
-  blurMask.addEventListener("pointermove",e=>{if(!maskDrag)return;maskRect.x=Math.max(0,Math.min(1-maskRect.w,(e.clientX-blurWrap.getBoundingClientRect().left-maskDrag.dx)/maskDrag.w));maskRect.y=Math.max(0,Math.min(1-maskRect.h,(e.clientY-blurWrap.getBoundingClientRect().top-maskDrag.dy)/maskDrag.h));placeMask()});
+  blurMask.addEventListener("pointerdown",e=>{
+    const r=blurWrap.getBoundingClientRect(),handle=e.target.closest("[data-resize]");
+    maskDrag={mode:handle?"resize":"move",corner:handle?.dataset.resize||"",startX:e.clientX,startY:e.clientY,start:{...maskRect},rw:r.width,rh:r.height};
+    blurMask.setPointerCapture(e.pointerId);e.preventDefault();e.stopPropagation()
+  });
+  blurMask.addEventListener("pointermove",e=>{
+    if(!maskDrag)return;
+    const dx=(e.clientX-maskDrag.startX)/maskDrag.rw,dy=(e.clientY-maskDrag.startY)/maskDrag.rh,a=maskDrag.start;
+    if(maskDrag.mode==="move"){
+      maskRect.x=Math.max(0,Math.min(1-maskRect.w,a.x+dx));
+      maskRect.y=Math.max(0,Math.min(1-maskRect.h,a.y+dy));
+    }else{
+      const c=maskDrag.corner,minW=.06,minH=.035;
+      let left=a.x,top=a.y,right=a.x+a.w,bottom=a.y+a.h;
+      if(c.includes("w"))left=Math.min(right-minW,Math.max(0,a.x+dx));
+      if(c.includes("e"))right=Math.max(left+minW,Math.min(1,a.x+a.w+dx));
+      if(c.includes("n"))top=Math.min(bottom-minH,Math.max(0,a.y+dy));
+      if(c.includes("s"))bottom=Math.max(top+minH,Math.min(1,a.y+a.h+dy));
+      maskRect={x:left,y:top,w:right-left,h:bottom-top};
+      $("maskSize").value=Math.round(maskRect.w*100);
+    }
+    placeMask()
+  });
   ["pointerup","pointercancel","lostpointercapture"].forEach(type=>blurMask.addEventListener(type,()=>maskDrag=null));
   placeMask();blurWrap.classList.add("mask-edit");
 
