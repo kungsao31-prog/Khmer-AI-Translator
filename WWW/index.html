@@ -135,11 +135,12 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
   </div>
   <div class="divider" style="height:1px;background:#28554b;margin:22px 0"></div>
   <h3 style="font-size:16px;color:#72f1d1;margin:0 0 6px">🎞️ បកប្រែរឿងភាគច្រើនភាគ ហើយភ្ជាប់ជាវីដេអូតែមួយ</h3>
-  <p class="sub">ជ្រើសរើសភាគតាមលំដាប់ (២–២០ ភាគ)។ ប្រព័ន្ធនឹងបកប្រែម្តងមួយភាគ បន្ទាប់មកភ្ជាប់ជា MP4 តែមួយ។ ទំហំសរុបអតិបរមា ១ GB និងមួយភាគមិនលើស ២០០ MB។</p>
-  <div class="field"><label for="seriesFiles">ជ្រើសរើសឯកសារភាគច្រើន (តាមលំដាប់ដែលអ្នកជ្រើស)</label><p class="note">ប្រើបញ្ជីវីដេអូដែលបានជ្រើសនៅផ្នែកខាងលើ ដើម្បីដំណើរការជាវគ្គ។</p></div>
+  <p class="sub">ជ្រើសរើសវីដេអូ ១–២០ ឯកសារ។ ប្រព័ន្ធនឹងកាត់វីដេអូវែងជាកង់ៗ បកប្រែម្តងមួយកង់ រួចភ្ជាប់ជា MP4 តែមួយ។ ទំហំសរុបអតិបរមា ១ GB និងមួយភាគមិនលើស ២០០ MB។</p>
+  <div class="field"><label for="seriesFiles">ជ្រើសរើសវីដេអូសម្រាប់កាត់ជាកង់ៗ (១–២០ ឯកសារ)</label><input id="seriesFiles" type="file" accept="video/*" multiple><p class="note">អាចជ្រើសរើសវីដេអូវែង ១ ឯកសារ ឬច្រើនឯកសារ។ Server នឹងកាត់ជាកង់ៗ ហើយបកប្រែម្តងមួយកង់តាមលំដាប់ដោយស្វ័យប្រវត្តិ។</p></div>
+  <div class="field"><label for="chunkSeconds">ប្រវែងកង់នីមួយៗ</label><select id="chunkSeconds"><option value="60">១ នាទី / កង់ (តូច ងាយតាមដាន)</option><option value="120">២ នាទី / កង់</option><option value="180">៣ នាទី / កង់</option><option value="300" selected>៥ នាទី / កង់ (ណែនាំ)</option><option value="600">១០ នាទី / កង់</option></select><p class="note">កង់ខ្លីជួយឱ្យការងារមួយៗតូចជាងមុន ប៉ុន្តែចំនួនកង់ច្រើនអាចធ្វើឱ្យពេលសរុបកើនឡើង។</p></div>
   <div class="status" id="seriesFileList">មិនទាន់ជ្រើសរើសភាគនៅឡើយទេ។</div>
   <button class="btn" id="seriesStart">🎬 បកប្រែគ្រប់ភាគ និងភ្ជាប់ជា MP4 តែមួយ</button>
-  <div class="status" id="seriesStatus" role="status">សូមជ្រើសរើសវីដេអូ ២–២០ ភាគ រួចចុចប៊ូតុងខាងលើ។ កុំបិទកម្មវិធីរហូតដល់បញ្ចប់។</div>
+  <div class="status" id="seriesStatus" role="status">សូមជ្រើសរើសវីដេអូ ១–២០ ឯកសារ កំណត់ប្រវែងកង់ រួចចុចប៊ូតុងខាងលើ។ កុំបិទកម្មវិធីរហូតដល់បញ្ចប់។</div>
   <div id="dubResult" class="hidden">
     <div class="status good" id="dubStatus">វីដេអូបកប្រែរួចរាល់។</div>
     <div class="result-video"><video id="dubPlayer" controls playsinline></video></div>
@@ -285,7 +286,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
     if(seriesBusy)return;
     const files=Array.from($("seriesFiles").files||[]);
     const total=files.reduce((sum,file)=>sum+file.size,0);
-    if(files.length<2||files.length>20){setStatus("seriesStatus","សូមជ្រើសរើសវីដេអូពី ២ ដល់ ២០ ភាគ។","error");return}
+    if(files.length<1||files.length>20){setStatus("seriesStatus","សូមជ្រើសរើសវីដេអូពី ១ ដល់ ២០ ឯកសារ។","error");return}
     if(files.some(file=>file.size>1024*1024*1024)){setStatus("seriesStatus","មានភាគមួយធំជាង 1024 MB។ សូមបង្រួមឯកសារនោះជាមុន។","error");return}
     if(total>1024*1024*1024){setStatus("seriesStatus","ទំហំសរុបលើស ១ GB។ សូមបញ្ចូលភាគតិចជាងនេះ ឬបង្រួមវីដេអូ។","error");return}
     seriesBusy=true;$("seriesStart").disabled=true;startTimer();setProgress(0,"កំពុងរៀបចំរឿងភាគ...",false);
@@ -295,13 +296,14 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
       files.forEach(file=>form.append("videos",file,file.name));
       form.append("sourceLanguage",$("sourceLanguage").value);
       form.append("gender",$("voiceGender").value);
+      form.append("chunkSeconds",$("chunkSeconds").value);
       setStatus("seriesStatus","កំពុងផ្ទុក "+files.length+" ភាគទៅ Backend...");
       const jobId=await new Promise((resolve,reject)=>{
-        const xhr=new XMLHttpRequest();xhr.open("POST",apiUrl("/api/series/jobs"));xhr.responseType="json";xhr.timeout=30*60*1000;
+        const xhr=new XMLHttpRequest();xhr.open("POST",apiUrl("/api/series/jobs"));xhr.responseType="json";xhr.timeout=60*60*1000;
         xhr.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);setProgress(p*0.15,"កំពុងផ្ទុករឿងភាគ "+p+"%",false)}};
         xhr.onload=()=>{const data=xhr.response||{};if(xhr.status===202&&data.jobId)resolve(data.jobId);else reject(new Error(data.error||"មិនអាចចាប់ផ្ដើមការងាររឿងភាគបាន"))};
         xhr.onerror=()=>reject(new Error("បញ្ហាបណ្ដាញពេលផ្ទុករឿងភាគ"));
-        xhr.ontimeout=()=>reject(new Error("ការផ្ទុករឿងភាគចំណាយពេលលើស ៣០ នាទី"));
+        xhr.ontimeout=()=>reject(new Error("ការផ្ទុកវីដេអូចំណាយពេលលើស ៦០ នាទី"));
         xhr.send(form);
       });
       setStatus("seriesStatus","ផ្ទុករួចហើយ។ កំពុងបកប្រែភាគនីមួយៗតាមលំដាប់...");
