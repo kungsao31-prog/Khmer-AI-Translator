@@ -69,8 +69,12 @@ app.use(express.json({ limit: "25mb" }));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
 const publicDir = path.join(__dirname, "public");
+const webDir = path.join(__dirname, "WWW");
 if (fs.existsSync(publicDir)) {
   app.use(express.static(publicDir));
+}
+if (fs.existsSync(webDir)) {
+  app.use(express.static(webDir));
 }
 
 const storage = multer.diskStorage({
@@ -1075,7 +1079,11 @@ app.use(require('./nice-dubber-routes'));
   if (fs.existsSync(publicIndex)) {
     return res.sendFile(publicIndex);
   }
-    const rootIndex = path.join(__dirname, "index.html");
+  const webIndex = path.join(webDir, "index.html");
+  if (fs.existsSync(webIndex)) {
+    return res.sendFile(webIndex);
+  }
+  const rootIndex = path.join(__dirname, "index.html");
 
   if (fs.existsSync(rootIndex)) {
     return res.sendFile(rootIndex);
