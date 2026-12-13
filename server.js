@@ -158,52 +158,66 @@ async function createKhmerSpeech(text, outPath, voiceGender = "female") {
   const voiceName = voiceGender === "male" ? "km-KH-PisethNeural" : "km-KH-SreymomNeural";
   const cleanText = String(text || "").trim();
   if (!cleanText) throw new Error("គ្មានអត្ថបទសម្រាប់បង្កើតសំឡេងទេ");
+  let neuralError = null;
 
-  if (Date.now() > edgeTtsCooldownUntil) {
-    try {
-      const { EdgeTTS } = require("node-edge-tts");
-      const tts = new EdgeTTS({
-        voice: voiceName,
-        lang: "km-KH",
-        outputFormat: "audio-24khz-48kbitrate-mono-mp3",
-        rate: "-5%",
-        pitch: "+0Hz",
-        volume: "+0%",
-        timeout: 20000
-      });
-      await runWithTimeout(tts.ttsPromise(cleanText, outPath), 22000, "EdgeTTS timeout");
-      const st = await fs.promises.stat(outPath);
-      if (st.size > 100) return;
-    } catch (_) {}
-
-    try {
-      const { MsEdgeTTS, OUTPUT_FORMAT } = require("msedge-tts");
-      const tts = new MsEdgeTTS();
-      await runWithTimeout(
-        (async () => {
-          await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-          const { audioStream } = tts.toStream(cleanText);
-          await new Promise((resolve, reject) => {
-            const ws = fs.createWriteStream(outPath);
-            audioStream.pipe(ws);
-            ws.on("finish", resolve);
-            ws.on("error", reject);
-            audioStream.on("error", reject);
-          });
-        })(),
-        22000,
-        "MsEdgeTTS timeout"
-      );
-      const st = await fs.promises.stat(outPath);
-      if (st.size > 100) return;
-    } catch (_) {
-      edgeTtsCooldownUntil = Date.now() + 5 * 60 * 1000;
-    }
+  // Prefer the selected Microsoft Khmer Neural voice. Allow longer server-side
+  // time for long Khmer lines; Render cold starts and TTS streaming can be slow.
+  try {
+    const { EdgeTTS } = require("node-edge-tts");
+    const tts = new EdgeTTS({
+      voice: voiceName,
+      lang: "km-KH",
+      outputFormat: "audio-24khz-48kbitrate-mono-mp3",
+      rate: "-5%",
+      pitch: "+0Hz",
+      volume: "+0%",
+      timeout: 90000
+    });
+    await runWithTimeout(tts.ttsPromise(cleanText, outPath), 95000, "EdgeTTS timeout");
+    const st = await fs.promises.stat(outPath);
+    if (st.size > 100) return;
+    throw new Error("Edge TTS returned an empty audio file");
+  } catch (err) {
+    neuralError = err;
   }
 
-  throw new Error("សេវាសំឡេងខ្មែរធម្មជាតិមិនអាចភ្ជាប់បានបណ្ដោះអាសន្ន។ សូមសាកល្បងម្ដងទៀត។");
+  // Try the alternate Edge TTS client before using the compatibility fallback.
+  try {
+    const { MsEdgeTTS, OUTPUT_FORMAT } = require("msedge-tts");
+    const tts = new MsEdgeTTS();
+    await runWithTimeout(
+      (async () => {
+        await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+        const { audioStream } = tts.toStream(cleanText);
+        await new Promise((resolve, reject) => {
+          const ws = fs.createWriteStream(outPath);
+          audioStream.pipe(ws);
+          ws.on("finish", resolve);
+          ws.on("error", reject);
+          audioStream.on("error", reject);
+        });
+      })(),
+      95000,
+      "MsEdgeTTS timeout"
+    );
+    const st = await fs.promises.stat(outPath);
+    if (st.size > 100) return;
+    throw new Error("Microsoft Edge TTS returned an empty audio file");
+  } catch (err) {
+    neuralError = err;
   }
-    function getUniqueModels(primary) {
+
+  // Keep translation/dubbing jobs usable if Neural TTS is temporarily down.
+  try {
+    await synthesizeWithGoogleFallback(cleanText, outPath);
+    const st = await fs.promises.stat(outPath);
+    if (st.size > 100) return;
+  } catch (fallbackError) {
+    throw new Error("សេវាបង្កើតសំឡេងខ្មែរមិនអាចដំណើរការបាន៖ " + String(fallbackError.message || fallbackError).slice(0, 180));
+  }
+  if (neuralError) console.warn("Khmer Neural TTS unavailable; used compatibility fallback:", neuralError.message);
+}
+function getUniqueModels(primary) {
   const list = [primary, "gemini-3.8-flash", "gemini-3.5-flash-lite"].filter(Boolean);
   return [...new Set(list.filter((m) => !m.includes("2.0") && !m.includes("2.5")))];
 }
