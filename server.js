@@ -796,7 +796,7 @@ async function processSeriesJob(job, files) {
 
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
-      const parts = await splitVideoIntoChunks(f.path, path.join(job.work, `split-${i}`), AUTO_CHUNK_SECONDS);
+      const parts = await splitVideoIntoChunks(f.path, path.join(job.work, `split-${i}`), job.chunkSeconds || AUTO_CHUNK_SECONDS);
       allChunks.push(...parts);
       if (parts[0] !== f.path) {
         await fs.promises.unlink(f.path).catch(() => {});
@@ -870,8 +870,11 @@ app.post(["/api/series/jobs", "/api/translate-series", "/api/batch-video", "/api
       return res.status(409).json({ ok: false, success: false, error: "ប្រព័ន្ធកំពុងដំណើរការការងារមួយផ្សេងទៀត សូមរង់ចាំបន្តិច" });
     }
     const voice = String(req.body?.voice || req.body?.gender || "auto").trim();
+    const chunkSeconds = Math.max(30, Math.min(600, Number(req.body?.chunkSeconds) || 300));
     const label = files.length === 1 ? files[0].originalname : `${files.length} ភាគ`;
     const job = createJob(jobs, files[0].path, label, voice);
+    job.chunkSeconds = chunkSeconds;
+    saveJobsToDisk();
     processSeriesJob(job, files).catch(() => {});
     res.status(202).json({
       ok: true,
