@@ -831,7 +831,6 @@ async function processChunkPipeline(job, chunkPaths) {
     job.completedChunks++;
     job.chunkProgress = { completed: job.completedChunks, total, current: i + 1 };
     updateJob(job, "processing", Math.min(94, Math.round(6 + (job.completedChunks / total) * 88)), `បានបញ្ចប់ ${job.completedChunks}/${total} វគ្គ · ${label}`);
-    await fs.promises.unlink(chunkPath).catch(() => {});
   }
 
   job.segments = allSegments;
