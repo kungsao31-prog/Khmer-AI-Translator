@@ -197,8 +197,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
       const id=native.startSave(name,mime);
       if(!id||String(id).startsWith("ERROR:"))throw new Error(String(id||"មិនអាចបង្កើតឯកសារក្នុងថត Downloads បាន").replace(/^ERROR:/,""));
       try{
-        const chunkSize=512*1024,total=Math.max(1,Math.ceil(blob.size/chunkSize));
-        for(let offset=0,index=0;offset<blob.size;offset+=chunkSize,index++){
+        const chunkSize=512*1024,total=Math.max(1,Math.ceil(blob.size/chunkSize));        for(let offset=0,index=0;offset<blob.size;offset+=chunkSize,index++){
           const bytes=new Uint8Array(await blob.slice(offset,Math.min(offset+chunkSize,blob.size)).arrayBuffer());
           const result=native.writeChunk(id,bytesToBase64(bytes));
           if(result!=="OK")throw new Error(String(result||"សរសេរទិន្នន័យទៅទូរសព្ទមិនបាន").replace(/^ERROR:/,""));
@@ -226,7 +225,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
   $("localBackendUrl").value=savedLocalBackendUrl;
   async function probeBackend(url,label){
     const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),8000);
+    const timeout=setTimeout(()=>controller.abort(),60000);
     try{
       const response=await fetch(url+"/api/health",{method:"GET",mode:"cors",cache:"no-store",headers:{"Accept":"application/json"},signal:controller.signal});
       const data=await response.json().catch(()=>({}));
@@ -241,7 +240,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
     if(local&&!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(local))throw new Error("Local URL ត្រូវជា http://127.0.0.1:3000 ឬ http://localhost:3000");
     localStorage.setItem("khmerBackendUrl",cloud);
     localStorage.setItem("khmerLocalBackendUrl",local);
-    setStatus("backendStatus","កំពុងពិនិត្យ Render Cloud បន្ទាប់មក Local Server..."); 
+    setStatus("backendStatus","កំពុងពិនិត្យ Render Cloud (អាចរង់ចាំដល់ 60 វិនាទី) បន្ទាប់មក Local Server..."); 
     const candidates=[];
     if(cloud)candidates.push({url:cloud,label:"Render Cloud"});
     if(local)candidates.push({url:local,label:"Android Local (Termux)"});
@@ -249,7 +248,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
     const healthy=[];
     for(const candidate of candidates){
       try{healthy.push(await probeBackend(candidate.url,candidate.label));}
-      catch(error){errors.push(candidate.label+": "+(error.name==="AbortError"?"អស់ពេលរង់ចាំ 8 វិនាទី":error.message));}
+      catch(error){errors.push(candidate.label+": "+(error.name==="AbortError"?"អស់ពេលរង់ចាំ 60 វិនាទី":error.message));}
     }
     if(!healthy.length){
       activeBackendUrl="";
@@ -397,8 +396,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
           }
         };
         poll();
-      };
-      upload.onerror=()=>reject(new Error("បញ្ហាបណ្ដាញ ឬការភ្ជាប់ Backend"));
+      };      upload.onerror=()=>reject(new Error("បញ្ហាបណ្ដាញ ឬការភ្ជាប់ Backend"));
       upload.ontimeout=()=>reject(new Error("ការផ្ទុកវីដេអូចំណាយពេលលើស 15 នាទី"));
       upload.onabort=()=>reject(new Error("ការផ្ទុកត្រូវបានបោះបង់"));
       upload.send(form);
