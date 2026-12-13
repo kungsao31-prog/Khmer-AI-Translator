@@ -1016,6 +1016,24 @@ app.post("/api/jobs/:id/resume", (req, res) => {
   return res.status(202).json({ ok: true, status: "queued", jobId: job.id, message: job.message });
 });
 
+app.get("/api/jobs/:id/chunks", (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ ok: false, error: "រកមិនឃើញការងារនេះទេ" });
+  const checkpoint = (() => {
+    try { return JSON.parse(fs.readFileSync(path.join(job.work, "chunk-checkpoint.json"), "utf8")); }
+    catch (_) { return {}; }
+  })();
+  const chunks = Array.from({ length: Number(job.totalChunks) || (job.chunkFiles || []).length }, (_, index) => {
+    const item = checkpoint[String(index)];
+    return {
+      index: index + 1,
+      status: item && item.done ? "completed" : (index + 1 === (job.chunkProgress?.current || 0) ? "processing" : "queued"),
+      duration: item?.duration || null
+    };
+  });
+  res.json({ ok: true, jobId: job.id, status: job.status, completed: job.completedChunks || 0, total: job.totalChunks || chunks.length, chunks });
+});
+
 app.get(["/api/jobs/:id", "/api/video/jobs/:id", "/api/status/:id", "/api/video/status/:id", "/api/tasks/:id"], (req, res) => {
   const job = jobs.get(req.params.id);
   if (!job) {
