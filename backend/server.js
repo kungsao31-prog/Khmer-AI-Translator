@@ -228,7 +228,8 @@ async function runWithConcurrency(items, limit, worker) {
   const work = path.join(TMP, "dub-" + randomUUID());
   await fs.promises.mkdir(work, { recursive: true });
   const output = path.join(work, "khmer-video-dub.mp4");
-  const fallbackGender = req?.body?.gender || "female";
+  const requestedGender = String(req?.body?.gender || "auto").toLowerCase();
+  const fallbackGender = requestedGender === "male" ? "male" : requestedGender === "female" ? "female" : "";
   const style = req?.body?.style || "cinematic";
   const keepOriginalAudio = String(req?.body?.keepOriginalAudio ?? "false") === "true";
   const voiceVolume = Math.max(0, Math.min(2, Number(req?.body?.voiceVolume ?? 1)));
@@ -236,7 +237,8 @@ async function runWithConcurrency(items, limit, worker) {
   try {
     const segFiles = await runWithConcurrency(validSegments, TTS_CONCURRENCY, async (seg, idx) => {
       const segMp3 = path.join(work, `seg-${String(idx).padStart(5, "0")}.mp3`);
-      await synthesizeKhmer(seg.translation, seg.gender || fallbackGender, segMp3, seg.emotion, style);
+      const detectedGender = ["male", "female"].includes(seg.gender) ? seg.gender : fallbackGender;
+      await synthesizeKhmer(seg.translation, detectedGender || "female", segMp3, seg.emotion, style);
       return { ...seg, mp3: segMp3 };
     });
 
