@@ -34,7 +34,8 @@ async function deleteGeminiFile(name) {
 
 function validateVoice(gender) {
   const value = String(gender || "").toLowerCase();
-  if (["male", "m", "man", "km-kh-pisethneural"].includes(value)) return "km-KH-PisethNeural";
+  if (["km-kh-pisethneural", "piseth", "male", "m", "man"].includes(value)) return "km-KH-PisethNeural";
+  if (["km-kh-sreymomneural", "sreymom", "female", "f", "woman"].includes(value)) return "km-KH-SreymomNeural";
   return "km-KH-SreymomNeural";
 }
 
@@ -236,7 +237,9 @@ async function runWithConcurrency(items, limit, worker) {
   try {
     const segFiles = await runWithConcurrency(validSegments, TTS_CONCURRENCY, async (seg, idx) => {
       const segMp3 = path.join(work, `seg-${String(idx).padStart(5, "0")}.mp3`);
-      await synthesizeKhmer(seg.translation, seg.gender || fallbackGender, segMp3, seg.emotion, style);
+      const selectedVoice = req?.body?.voice;
+      const voiceChoice = selectedVoice ? validateVoice(selectedVoice) : (seg.gender || fallbackGender);
+      await synthesizeKhmer(seg.translation, voiceChoice, segMp3, seg.emotion, style);
       return { ...seg, mp3: segMp3 };
     });
 
