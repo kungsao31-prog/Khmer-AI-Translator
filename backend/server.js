@@ -181,7 +181,7 @@ async function analyzeAndTranslateVideo(filePath, mimeType, originalName) {
     uploaded = await uploadGeminiFile(uploadPath, uploadMime, originalName || "media");
     const prompt = `សូមស្តាប់ និងបកប្រែខ្លឹមសារជាភាសាខ្មែរឱ្យរហ័ស ធម្មជាតិ និងច្បាស់លាស់។
 ត្រឡប់មកជា JSON object តែមួយគត់ តាមទម្រង់៖
-{"segments":[{"start":0.0,"end":3.5,"original":"...","translation":"អត្ថបទខ្មែរ","gender":"female","emotion":"neutral"}]}`;
+{"segments":[{"start":0.0,"end":3.5,"speakerId":"speaker_1","original":"...","translation":"អត្ថបទខ្មែរ","gender":"female","emotion":"neutral"}]}\nសំខាន់៖ សូមកំណត់ gender តាមសំឡេងដែលបានឮពិតៗក្នុងវីដេអូ។ ប្រើ "male" សម្រាប់តួដែលនិយាយសំឡេងប្រុស និង "female" សម្រាប់តួដែលនិយាយសំឡេងស្រី។ កុំកំណត់ female ទាំងអស់។ ប្រើ speakerId ដដែលសម្រាប់សំឡេងតួដដែលនៅគ្រប់ឃ្លា។ ប្រសិនបើមិនអាចសម្គាល់បាន សូមប្រើ "unknown"។`;
 
     const rawText = await geminiGenerate(
       VIDEO_MODEL,
