@@ -1,4 +1,5 @@
-const express = require('express');
+require('dotenv').config();
+constt express = require('express');
 const cors = require('cors');
 const multer = require('multer');
 const fs = require('fs');
