@@ -130,6 +130,15 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
     </select></div>
     <div class="field"><label for="voiceGender">សំឡេងខ្មែរ</label><select id="voiceGender"><option value="female">សំឡេងស្រី</option><option value="male">សំឡេងប្រុស</option></select></div>
   </div>
+  <div class="field" id="backgroundMusicPanel" style="border:1px solid #496f7a;border-radius:15px;padding:12px;margin:12px 0;background:#101d2a">
+    <label style="font-weight:800">🎵 សំឡេងផ្ទៃខាងក្រោយពីទូរសព្ទ</label>
+    <label style="display:flex;align-items:center;gap:9px;margin:8px 0"><input id="backgroundMusicEnabled" type="checkbox" style="width:auto"> បើកសំឡេងភ្លេងផ្ទៃខាងក្រោយ</label>
+    <input id="backgroundMusicFile" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg">
+    <label for="backgroundMusicVolume" style="margin-top:10px">កម្រិតសំឡេងភ្លេង <span id="backgroundMusicVolumeLabel">12%</span></label>
+    <input id="backgroundMusicVolume" type="range" min="0" max="35" value="12">
+    <p class="note">សំឡេង AI និយាយខ្មែរនៅតែជាសំឡេងសំខាន់។ បើកភ្លេងនឹងលាយនៅកម្រិតទាបក្រោមសំឡេងនិយាយ។ បើមិនបើក នឹងមិនបញ្ចូលភ្លេងទេ។</p>
+    <div class="status" id="backgroundMusicStatus">មិនទាន់ជ្រើសរើសសំឡេងផ្ទៃខាងក្រោយទេ។</div>
+  </div>
   <div class="video-wrap" id="originalWrap"><video id="originalVideo" controls playsinline></video><div class="preview-placeholder" id="previewPlaceholder">9:16 Video Preview<br>ជ្រើសរើសវីដេអូ ដើម្បីមើល Preview</div><div class="subtitle" id="subtitlePreview"></div><div id="manualBlurMask" aria-label="អូសផ្ទាំងព្រិល"><span class="resize-handle nw" data-resize="nw"></span><span class="resize-handle ne" data-resize="ne"></span><span class="resize-handle sw" data-resize="sw"></span><span class="resize-handle se" data-resize="se"></span></div></div>
   <div class="field" style="margin-top:10px">
     <label>🟦 ផ្ទាំងព្រិលបិទអក្សរ — អូសដាក់ទីតាំងដោយម្រាមដៃ</label>
@@ -192,6 +201,11 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
   const DEFAULT_URL="";
   let activeBackendUrl="";
   let originalUrl="",dubUrl="",audioUrl="",dubBlob=null,audioBlob=null,segments=[],timer=null,startedAt=0,estimateTimer=null,isVideoProcessing=false;
+  const bgMusicFile=()=>$("backgroundMusicFile")?.files?.[0]||null;
+  $("backgroundMusicEnabled")?.addEventListener("change",()=>{const f=bgMusicFile();$("backgroundMusicStatus").textContent=$("backgroundMusicEnabled").checked?(f?"សំឡេងផ្ទៃខាងក្រោយបានបើក។":"សូមជ្រើសរើសឯកសារសំឡេងពីទូរសព្ទ។"):"បានបិទសំឡេងផ្ទៃខាងក្រោយ។"});
+  $("backgroundMusicFile")?.addEventListener("change",()=>{const f=bgMusicFile();$("backgroundMusicStatus").textContent=f?("បានជ្រើសរើស៖ "+f.name+" ("+(f.size/1048576).toFixed(1)+" MB)"): "មិនទាន់ជ្រើសរើសសំឡេងផ្ទៃខាងក្រោយទេ។";});
+  $("backgroundMusicVolume")?.addEventListener("input",()=>{$("backgroundMusicVolumeLabel").textContent=$("backgroundMusicVolume").value+"%";});
+  function appendBackgroundMusic(form){if($("backgroundMusicEnabled")?.checked){const f=bgMusicFile();if(!f)throw new Error("សូមជ្រើសរើសឯកសារសំឡេងផ្ទៃខាងក្រោយ ឬបិទជម្រើសនេះ។");form.append("backgroundMusic",f,f.name);form.append("backgroundMusicVolume",String(Number($("backgroundMusicVolume").value||12)/100));}}
   const LIB_DB="khmer-ai-translator-library",LIB_STORE="files";
   function openLibrary(){return new Promise((resolve,reject)=>{if(!("indexedDB" in window)){reject(new Error("ទូរសព្ទមិនគាំទ្រកន្លែងរក្សាទុកក្នុងកម្មវិធី"));return}const req=indexedDB.open(LIB_DB,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(LIB_STORE))req.result.createObjectStore(LIB_STORE,{keyPath:"id"})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||new Error("បើកកន្លែងរក្សាទុកមិនបាន"))})}
   async function saveLibraryFile(name,blob,kind){try{const db=await openLibrary();await new Promise((resolve,reject)=>{const tx=db.transaction(LIB_STORE,"readwrite");tx.objectStore(LIB_STORE).put({id:Date.now()+"-"+Math.floor(Math.random()*1e6),name,blob,kind,createdAt:new Date().toISOString()});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)});db.close();await renderLibrary();return true}catch(e){console.warn("Library save:",e);return false}}
@@ -317,6 +331,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
       await ensureBackend();
       const form=new FormData();
       files.forEach(file=>form.append("videos",file,file.name));
+      appendBackgroundMusic(form);
       form.append("sourceLanguage",$("sourceLanguage").value);
       form.append("gender",$("voiceGender").value);if($("maskEnabled").checked)form.append("manualMask",JSON.stringify(maskRect));
       form.append("chunkSeconds",$("chunkSeconds").value);
@@ -508,7 +523,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
     if(dubUrl){URL.revokeObjectURL(dubUrl);dubUrl=""}dubBlob=null;startTimer();
     setProgress(0,"កំពុងរៀបចំវីដេអូ...",false);setStatus("dubStatus","កំពុងត្រៀមផ្ទុកវីដេអូទៅ Backend...");
     try{
-      await ensureBackend();const form=new FormData();form.append("video",file);form.append("sourceLanguage",$("sourceLanguage").value);form.append("gender",$("voiceGender").value);
+      await ensureBackend();const form=new FormData();form.append("video",file);form.append("sourceLanguage",$("sourceLanguage").value);form.append("gender",$("voiceGender").value);appendBackgroundMusic(form);
       setProgress(0,"កំពុងផ្ទុកវីដេអូ 0%",false);setStatus("videoStatus","កំពុងផ្ទុកវីដេអូ និងចាប់ផ្ដើមការបកប្រែដោយស្វ័យប្រវត្តិ...");
       const blob=await requestDubbedVideo(form,
         p=>{setProgress(p*.18,"កំពុងផ្ទុកវីដេអូ "+p+"%",false);setStatus("videoStatus","ផ្ទុកវីដេអូបាន "+p+"%។")},
