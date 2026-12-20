@@ -498,7 +498,7 @@ function getVideoDimensions(filePath) {
     });
     proc.on("error", (err) => reject(new Error("មិនអាចអានទំហំវីដេអូបានទេ៖ " + err.message)));
     proc.on("close", () => {
-      const match = stderr.match(/Video:\s*[^\\n]*?,\\s*(\\d{2,5})x(\\d{2,5})(?:[,\\s\\[])/);
+      const match = stderr.match(/Video:\s*[^\n]*?,\s*(\d{2,5})x(\d{2,5})(?:[,\s\[])/);
       if (!match) return reject(new Error("មិនអាចរកឃើញទទឹង និងកម្ពស់វីដេអូសម្រាប់កំណត់តំបន់បិទអក្សរបានទេ"));
       resolve({ width: Number(match[1]), height: Number(match[2]) });
     });
