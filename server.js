@@ -488,6 +488,23 @@ function runFfmpeg(args, timeoutMs = 15 * 60 * 1000) {
   });
 }
 
+function getVideoDimensions(filePath) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn("ffmpeg", ["-i", filePath], { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    proc.stderr.on("data", (chunk) => {
+      stderr += chunk.toString();
+      if (stderr.length > 12000) stderr = stderr.slice(-9000);
+    });
+    proc.on("error", (err) => reject(new Error("មិនអាចអានទំហំវីដេអូបានទេ៖ " + err.message)));
+    proc.on("close", () => {
+      const match = stderr.match(/Video:\s*[^\\n]*?,\\s*(\\d{2,5})x(\\d{2,5})(?:[,\\s\\[])/);
+      if (!match) return reject(new Error("មិនអាចរកឃើញទទឹង និងកម្ពស់វីដេអូសម្រាប់កំណត់តំបន់បិទអក្សរបានទេ"));
+      resolve({ width: Number(match[1]), height: Number(match[2]) });
+    });
+  });
+}
+
 function getMediaDurationSeconds(filePath) {
   return new Promise((resolve) => {
     const proc = spawn("ffmpeg", ["-i", filePath], { stdio: ["ignore", "ignore", "pipe"] });
@@ -639,14 +656,27 @@ async function createDubbedVideo(options) {
     // OCR replacement: AI returns normalized boxes (0..1). Delogo softly removes
     // the original Chinese caption, then drawtext writes its Khmer translation.
     const videoFilters = [];
-    if (options.manualMask && options.manualMask.enabled !== false) {
+    const hasManualMask = options.manualMask && options.manualMask.enabled !== false;
+    const hasOcrMasks = Array.isArray(onScreenText) && onScreenText.length > 0;
+    // FFmpeg delogo x/y/w/h options are integer pixel coordinates, not iw/ih expressions.
+    // Resolve the source dimensions once and convert normalized preview coordinates to pixels.
+    const sourceDimensions = (hasManualMask || hasOcrMasks) ? await getVideoDimensions(inputPath) : null;
+    const pixelRect = (x, y, w, h) => {
+      const px = Math.max(0, Math.min(sourceDimensions.width - 1, Math.round(x * sourceDimensions.width)));
+      const py = Math.max(0, Math.min(sourceDimensions.height - 1, Math.round(y * sourceDimensions.height)));
+      const pw = Math.max(1, Math.min(sourceDimensions.width - px, Math.round(w * sourceDimensions.width)));
+      const ph = Math.max(1, Math.min(sourceDimensions.height - py, Math.round(h * sourceDimensions.height)));
+      return { x: px, y: py, w: pw, h: ph };
+    };
+    if (hasManualMask) {
       const m = options.manualMask;
       const mx = Math.max(0, Math.min(0.98, Number(m.x) || 0));
       const my = Math.max(0, Math.min(0.98, Number(m.y) || 0));
       const mw = Math.max(0.02, Math.min(1 - mx, Number(m.w) || 0.22));
       const mh = Math.max(0.02, Math.min(1 - my, Number(m.h) || 0.09));
-      // Content-aware inpainting removes the caption without painting a black rectangle.
-      videoFilters.push(`delogo=x='iw*${mx}':y='ih*${my}':w='iw*${mw}':h='ih*${mh}':show=0`);
+      const rect = pixelRect(mx, my, mw, mh);
+      // Delogo fills the selected area using surrounding pixels; no black rectangle is drawn.
+      videoFilters.push(`delogo=x=${rect.x}:y=${rect.y}:w=${rect.w}:h=${rect.h}:show=0`);
     }
     const fontFile = "/usr/share/fonts/truetype/noto/NotoSansKhmer-Regular.ttf";
     const safeTitle = String(videoTitle || "").trim().slice(0, 100);
@@ -669,7 +699,8 @@ async function createDubbedVideo(options) {
       const start = Math.max(0, Number(item.start) || 0), end = Math.max(start + 0.2, Number(item.end) || start + 4);
       const textFile = path.join(workDir, `khmer-screen-text-${i}.txt`);
       await fs.promises.writeFile(textFile, String(item.text).slice(0, 240), "utf8");
-      videoFilters.push(`delogo=x='${boxX}':y='${boxY}':w='${boxW}':h='${boxH}':show=0:enable='between(t,${start},${end})'`);
+      const rect = pixelRect(x, y, bw, bh);
+      videoFilters.push(`delogo=x=${rect.x}:y=${rect.y}:w=${rect.w}:h=${rect.h}:show=0:enable='between(t,${start},${end})'`);
       const textX = `w*${x}`, textY = `h*${y}`, textW = `w*${bw}`, textH = `h*${bh}`;
       videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:fontcolor=white:fontsize='max(8\\,h*${bh}*0.72)':borderw=0:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
     }
