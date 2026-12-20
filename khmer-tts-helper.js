@@ -30,6 +30,28 @@ function cleanKhmerTextForTts(text) {
     .trim();
 }
 
+function escapeFfFilterPath(filePath) {
+  return String(filePath)
+    .replace(/\\/g, '/')
+    .replace(/:/g, '\\:')
+    .replace(/'/g, "\\'");
+}
+
+// ការពារ FFmpeg delogo កុំឱ្យបែកដោយសារតម្លៃទសភាគវែង ឬខុសលក្ខខណ្ឌ
+function buildSafeDelogoFilter(box = null) {
+  if (!box || typeof box !== 'object') return null;
+  const clamp01 = (v, fallback) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(0, Math.min(0.95, n));
+  };
+  const x = clamp01(box.x, 0.1).toFixed(3);
+  const y = clamp01(box.y, 0.6).toFixed(3);
+  const w = Math.max(0.05, clamp01(box.w, 0.8)).toFixed(3);
+  const h = Math.max(0.05, clamp01(box.h, 0.15)).toFixed(3);
+  return `delogo=x=iw*${x}:y=ih*${y}:w=iw*${w}:h=ih*${h}:show=0`;
+}
+
 // ============================================================================
 // ០. គ្រប់គ្រង API Keys ច្រើន (បើក/បិទឃី + ប្តូរស្វ័យប្រវត្តិពេលអស់ quota)
 // ============================================================================
@@ -463,6 +485,7 @@ async function mixKhmerAudioIntoVideo(
     voiceVolume = 1.6,
     fontName = 'Noto Sans Khmer',
     fontSize = 18,
+    delogoBox = null,
   } = options;
 
   fs.mkdirSync(tempDir, { recursive: true });
@@ -550,10 +573,15 @@ async function mixKhmerAudioIntoVideo(
 
   await execFileAsync('ffmpeg', voiceArgs);
 
-  const escapedSrt = resolvedSrtPath
-    .replace(/\\/g, '/')
-    .replace(/:/g, '\\:')
-    .replace(/'/g, "\\'");
+  const escapedSrt = escapeFfFilterPath(resolvedSrtPath);
+  const videoFilters = [];
+  const delogoFilter = buildSafeDelogoFilter(delogoBox);
+  if (delogoFilter) videoFilters.push(delogoFilter);
+  if (burnSubtitles) {
+    videoFilters.push(
+      `subtitles='${escapedSrt}':force_style='FontName=${fontName},FontSize=${fontSize},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,Outline=2'`
+    );
+  }
 
   const finalArgs = [
     '-y',
@@ -571,10 +599,10 @@ async function mixKhmerAudioIntoVideo(
     '[aout]',
   ];
 
-  if (burnSubtitles) {
+  if (videoFilters.length > 0) {
     finalArgs.push(
       '-vf',
-      `subtitles='${escapedSrt}':force_style='FontName=${fontName},FontSize=${fontSize},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,Outline=2'`,
+      videoFilters.join(','),
       '-c:v',
       'libx264',
       '-crf',
@@ -600,5 +628,6 @@ module.exports = {
   translateSrtWithKeyPool,
   fixSrtTimestamps,
   synthesizeKhmerVoice,
+  buildSafeDelogoFilter,
   mixKhmerAudioIntoVideo,
 };
