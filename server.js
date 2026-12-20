@@ -617,10 +617,13 @@ async function createDubbedVideo(options) {
     for (let startIdx = 0; startIdx < segments.length; startIdx += BATCH_SIZE) {
       const slice = [];
       for (let j = startIdx; j < Math.min(startIdx + BATCH_SIZE, segments.length); j++) {
-        const nextStart = j + 1 < segments.length ? Number(segments[j + 1].start) : targetDuration;
-        const available = Math.max(0.18, Math.min(targetDuration - Number(segments[j].start || 0), nextStart - Number(segments[j].start || 0)));
+        const segmentStart = Math.max(0, Number(segments[j].start) || 0);
+        const nextStart = j + 1 < segments.length ? Math.max(segmentStart + 0.18, Number(segments[j + 1].start) || targetDuration) : targetDuration;
+        const segmentEnd = Math.max(segmentStart + 0.18, Number(segments[j].end) || nextStart);
+        // Fit each Khmer line to the AI-detected speech window, not the whole gap until the next line.
+        const available = Math.max(0.18, Math.min(targetDuration - segmentStart, nextStart - segmentStart, segmentEnd - segmentStart));
         const speechDuration = await getMediaDurationSeconds(audioFiles[j]);
-        slice.push({ path: audioFiles[j], start: Number(segments[j].start) || 0, maxDuration: available, sourceDuration: speechDuration });
+        slice.push({ path: audioFiles[j], start: segmentStart, maxDuration: available, sourceDuration: speechDuration });
       }
       const batchPath = path.join(workDir, `batch-${batchFiles.length}.m4a`);
       await mixAudioBatch(slice, batchPath);
@@ -704,8 +707,21 @@ async function createDubbedVideo(options) {
       const textX = `w*${x}`, textY = `h*${y}`, textW = `w*${bw}`, textH = `h*${bh}`;
       videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:fontcolor=white:fontsize='max(8\\,h*${bh}*0.72)':borderw=0:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
     }
+    // Burn Khmer dialogue captions into the MP4. Previously the app only generated
+    // Khmer audio, so a successful dub could still have no visible Khmer subtitles.
+    const subtitlePath = path.join(workDir, "khmer-dialogue.srt");
+    const subtitleRows = segments.map((seg, index) => {
+      const start = Math.max(0, Number(seg.start) || 0);
+      const end = Math.min(targetDuration, Math.max(start + 0.2, Number(seg.end) || start + 2));
+      const caption = String(seg.text || "").replace(/[\\r\\n]+/g, " ").trim();
+      return caption ? `${index + 1}\\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\\n${caption}\\n` : "";
+    }).filter(Boolean);
+    await fs.promises.writeFile(subtitlePath, "\\uFEFF" + subtitleRows.join("\\n"), "utf8");
+    const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
+
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
-    if (videoFilters.length) muxArgs.push("-vf", videoFilters.join(","));
+    const allVideoFilters = [...videoFilters, subtitleFilter];
+    if (allVideoFilters.length) muxArgs.push("-vf", allVideoFilters.join(","));
     muxArgs.push("-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-pix_fmt", "yuv420p", "-threads", "1", "-c:a", "copy", "-t", durStr, "-movflags", "+faststart", outputPath);
     await runFfmpeg(muxArgs, 15 * 60 * 1000);
 
