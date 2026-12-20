@@ -3,53 +3,94 @@ name: Build Khmer AI Translator Pro APK
 on:
   push:
     branches: [ main ]
+    paths:
+      - "WWW/**"
+      - "package.json"
+      - "capacitor.config.json"
+      - ".github/workflows/build-khmer-apk.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: khmer-ai-translator-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-apk:
+    name: Build Khmer AI Translator Pro Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
-      - name: Checkout Khmer AI Translator Pro
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Set up Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
+          node-version: "20"
+          # No npm cache: this repository currently has no package-lock.json.
 
-      - name: Setup Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
-      - name: Install project dependencies
+      - name: Install Android SDK packages
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+        run: |
+          set -e
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Android SDK manager not found"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Validate app source
+        run: |
+          test -s WWW/index.html
+          test -s package.json
+          test -s capacitor.config.json
+          node -e "const p=require('./package.json'); if(!p.dependencies['@capacitor/android'] || !p.dependencies['@capacitor/cli']) process.exit(1)"
+
+      - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Build the actual WWW frontend
+      - name: Build web app
         run: |
-          test -f WWW/index.html
           npm run build
-          test -f dist/index.html
+          test -s dist/index.html
 
-      - name: Prepare Android platform
+      - name: Create Android project if missing
         run: |
-          npx cap add android
-          npx cap sync android
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
 
       - name: Build debug APK
+        working-directory: android
         run: |
-          cd android
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
 
-      - name: Upload Khmer AI Translator Pro APK
+      - name: Verify APK
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          ls -lh "$APK"
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Khmer-AI-Translator-Pro-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
