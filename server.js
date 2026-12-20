@@ -540,7 +540,14 @@ async function mixAudioBatch(batchItems, batchOutPath) {
     const item = batchItems[i];
     const delay = Math.max(0, Math.round(item.start * 1000));
     const maxDuration = Math.max(0.18, Number(item.maxDuration) || 8);
-    filters.push(`[${i}:a]atrim=duration=${maxDuration.toFixed(3)},asetpts=PTS-STARTPTS,aresample=44100,adelay=${delay}:all=1[v${i}]`);
+    // Fit speech into its own dialogue slot instead of abruptly chopping the last words.
+    const sourceDuration = Math.max(0.18, Number(item.sourceDuration) || maxDuration);
+    let tempo = Math.max(1, sourceDuration / maxDuration);
+    const tempoFilters = [];
+    while (tempo > 2.0) { tempoFilters.push("atempo=2.0"); tempo /= 2.0; }
+    if (tempo > 1.001) tempoFilters.push(`atempo=${tempo.toFixed(4)}`);
+    const fitAudio = tempoFilters.length ? `,${tempoFilters.join(",")}` : "";
+    filters.push(`[${i}:a]asetpts=PTS-STARTPTS${fitAudio},atrim=duration=${maxDuration.toFixed(3)},aresample=44100,adelay=${delay}:all=1[v${i}]`);
     labels.push(`[v${i}]`);
   }
   filters.push(`${labels.join("")}amix=inputs=${batchItems.length}:duration=longest:dropout_transition=0:normalize=0,aresample=44100[bOut]`);
@@ -595,7 +602,8 @@ async function createDubbedVideo(options) {
       for (let j = startIdx; j < Math.min(startIdx + BATCH_SIZE, segments.length); j++) {
         const nextStart = j + 1 < segments.length ? Number(segments[j + 1].start) : targetDuration;
         const available = Math.max(0.18, Math.min(targetDuration - Number(segments[j].start || 0), nextStart - Number(segments[j].start || 0)));
-        slice.push({ path: audioFiles[j], start: Number(segments[j].start) || 0, maxDuration: available });
+        const speechDuration = await getMediaDurationSeconds(audioFiles[j]);
+        slice.push({ path: audioFiles[j], start: Number(segments[j].start) || 0, maxDuration: available, sourceDuration: speechDuration });
       }
       const batchPath = path.join(workDir, `batch-${batchFiles.length}.m4a`);
       await mixAudioBatch(slice, batchPath);
@@ -637,7 +645,8 @@ async function createDubbedVideo(options) {
       const my = Math.max(0, Math.min(0.98, Number(m.y) || 0));
       const mw = Math.max(0.02, Math.min(1 - mx, Number(m.w) || 0.22));
       const mh = Math.max(0.02, Math.min(1 - my, Number(m.h) || 0.09));
-      videoFilters.push(`drawbox=x='iw*${mx}':y='ih*${my}':w='iw*${mw}':h='ih*${mh}':color=black@0.88:t=fill`);
+      // Content-aware inpainting removes the caption without painting a black rectangle.
+      videoFilters.push(`delogo=x='iw*${mx}':y='ih*${my}':w='iw*${mw}':h='ih*${mh}':show=0`);
     }
     const fontFile = "/usr/share/fonts/truetype/noto/NotoSansKhmer-Regular.ttf";
     const safeTitle = String(videoTitle || "").trim().slice(0, 100);
@@ -645,7 +654,7 @@ async function createDubbedVideo(options) {
     if (safeTitle) {
       const titleFile = path.join(workDir, "khmer-video-title.txt");
       await fs.promises.writeFile(titleFile, safeTitle, "utf8");
-      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(titleFile)}:fontcolor=white:fontsize=h/22:borderw=2:bordercolor=black:box=1:boxcolor=black@0.55:boxborderw=12:x=(w-text_w)/2:y=h*0.035:enable='lt(t,6)'`);
+      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(titleFile)}:fontcolor=white:fontsize=h/22:borderw=2:bordercolor=black:box=1:boxcolor=black@0.55:boxborderw=12:x=(w-text_w)/2:y=h*0.035:enable='lt(t,${Math.max(6, targetDuration.toFixed(3))})'`);
     }
     for (let i = 0; i < Math.min(20, onScreenText.length); i++) {
       const item = onScreenText[i];
@@ -660,7 +669,7 @@ async function createDubbedVideo(options) {
       const start = Math.max(0, Number(item.start) || 0), end = Math.max(start + 0.2, Number(item.end) || start + 4);
       const textFile = path.join(workDir, `khmer-screen-text-${i}.txt`);
       await fs.promises.writeFile(textFile, String(item.text).slice(0, 240), "utf8");
-      videoFilters.push(`drawbox=x='${boxX}':y='${boxY}':w='${boxW}':h='${boxH}':color=black@0.88:t=fill:enable='between(t,${start},${end})'`);
+      videoFilters.push(`delogo=x='${boxX}':y='${boxY}':w='${boxW}':h='${boxH}':show=0:enable='between(t,${start},${end})'`);
       const textX = `w*${x}`, textY = `h*${y}`, textW = `w*${bw}`, textH = `h*${bh}`;
       videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:fontcolor=white:fontsize='max(8\\,h*${bh}*0.72)':borderw=0:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
     }
