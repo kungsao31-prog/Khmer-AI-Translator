@@ -857,6 +857,21 @@ async function processChunkPipeline(job, chunkPaths) {
   if (finalStat.size <= 1024) throw new Error("ឯកសារ MP4 ចុងក្រោយមិនពេញលេញ");
   return finalOut;
 }
+async function addBackgroundMusicToVideo(inputPath, musicPath, outputPath, volume = 0.12) {
+  if (!musicPath || !fs.existsSync(musicPath)) return inputPath;
+  const level = Math.max(0, Math.min(0.35, Number(volume) || 0.12));
+  const filters = `[0:a:0]volume=1.0[voice];[1:a:0]volume=${level.toFixed(3)}[music];[voice][music]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95,aresample=44100[a]`;
+  await runFfmpeg([
+    "-y", "-threads", "1", "-i", inputPath, "-stream_loop", "-1", "-i", musicPath,
+    "-filter_complex", filters, "-map", "0:v:0", "-map", "[a]",
+    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
+    "-movflags", "+faststart", outputPath
+  ], 15 * 60 * 1000);
+  const stat = await fs.promises.stat(outputPath);
+  if (stat.size <= 1024) throw new Error("ការលាយសំឡេងផ្ទៃខាងក្រោយមិនបានបង្កើត MP4 ពេញលេញទេ");
+  return outputPath;
+}
+
 async function processVideoJob(job) {
   if (activeMediaJobId) throw new Error("មានការងារវីដេអូមួយកំពុងដំណើរការរួចហើយ");
   activeMediaJobId = job.id;
@@ -870,7 +885,13 @@ async function processVideoJob(job) {
     job.chunkFiles = chunkPaths;
     saveJobsToDisk();
 
-    const finalOut = await processChunkPipeline(job, chunkPaths);
+    let finalOut = await processChunkPipeline(job, chunkPaths);
+    if (job.backgroundMusic && fs.existsSync(job.backgroundMusic)) {
+      updateJob(job, "processing", 97, "កំពុងលាយសំឡេងផ្ទៃខាងក្រោយក្រោមសំឡេង AI ខ្មែរ...");
+      const mixedOut = path.join(job.work, `khmer-music-${job.id}.mp4`);
+      finalOut = await addBackgroundMusicToVideo(finalOut, job.backgroundMusic, mixedOut, job.backgroundMusicVolume);
+      await fs.promises.unlink(job.backgroundMusic).catch(() => {});
+    }
     job.output = finalOut;
     job.finishedAt = Date.now();
     updateJob(job, "completed", 100, "បកប្រែវីដេអូរួចរាល់ 100%");
@@ -879,6 +900,7 @@ async function processVideoJob(job) {
     for (const c of chunkPaths) await fs.promises.unlink(c).catch(() => {});
   } catch (err) {
     console.error(`[VideoJob] Failed ${job.id}: ${err.message}`);
+    if (job.backgroundMusic) await fs.promises.unlink(job.backgroundMusic).catch(() => {});
     job.error = err.message || "មានបញ្ហាក្នុងការបកប្រែវីដេអូ";
     job.finishedAt = Date.now();
     updateJob(job, "failed", job.progress, job.error);
@@ -908,13 +930,20 @@ async function processSeriesJob(job, files) {
     }
     job.seriesFiles = sourceFiles.map((f) => f.path);
     saveJobsToDisk();
-    const finalOut = await processChunkPipeline(job, allChunks);
+    let finalOut = await processChunkPipeline(job, allChunks);
+    if (job.backgroundMusic && fs.existsSync(job.backgroundMusic)) {
+      updateJob(job, "processing", 97, "កំពុងលាយសំឡេងផ្ទៃខាងក្រោយក្រោមសំឡេង AI ខ្មែរ...");
+      const mixedOut = path.join(job.work, `khmer-music-${job.id}.mp4`);
+      finalOut = await addBackgroundMusicToVideo(finalOut, job.backgroundMusic, mixedOut, job.backgroundMusicVolume);
+      await fs.promises.unlink(job.backgroundMusic).catch(() => {});
+    }
     job.output = finalOut;
     job.finishedAt = Date.now();
     updateJob(job, "completed", 100, `បកប្រែ និងភ្ជាប់ទាំង ${allChunks.length} វគ្គរួចរាល់ 100%`);
     for (const f of sourceFiles) await fs.promises.unlink(f.path).catch(() => {});
     for (const c of allChunks) await fs.promises.unlink(c).catch(() => {});
   } catch (err) {
+    if (job.backgroundMusic) await fs.promises.unlink(job.backgroundMusic).catch(() => {});
     job.error = err.message || "មានបញ្ហាក្នុងការបកប្រែ និងភ្ជាប់រឿង";
     job.finishedAt = Date.now();
     updateJob(job, "failed", job.progress, job.error);
@@ -935,7 +964,9 @@ app.get(["/api/health", "/health"], (req, res) => {
 
 app.post(["/api/translate-video", "/api/video/translate", "/api/jobs/video", "/api/video/jobs"], upload.any(), (req, res) => {
   try {
-    const file = Array.isArray(req.files) && req.files[0];
+    const received = Array.isArray(req.files) ? req.files : [];
+    const file = received.find((f) => f.fieldname === "video") || received.find((f) => f.mimetype && f.mimetype.startsWith("video/"));
+    const music = received.find((f) => f.fieldname === "backgroundMusic");
     if (!file) {
       return res.status(400).json({ ok: false, success: false, error: "សូមជ្រើសរើសឯកសារវីដេអូជាមុនសិន" });
     }
@@ -945,6 +976,11 @@ app.post(["/api/translate-video", "/api/video/translate", "/api/jobs/video", "/a
     }
     const voice = String(req.body?.voice || req.body?.gender || "auto").trim();
     const job = createJob(jobs, file.path, file.originalname, voice);
+    if (music) {
+      if (!String(music.mimetype || "").startsWith("audio/")) { fs.promises.unlink(music.path).catch(() => {}); return res.status(400).json({ error: "ឯកសារផ្ទៃខាងក្រោយត្រូវជាឯកសារសំឡេង" }); }
+      job.backgroundMusic = music.path;
+      job.backgroundMusicVolume = Math.max(0, Math.min(0.35, Number(req.body?.backgroundMusicVolume) || 0.12));
+    }
     processVideoJob(job).catch(() => {});
     res.status(202).json({
       ok: true,
@@ -966,7 +1002,9 @@ app.post(["/api/translate-video", "/api/video/translate", "/api/jobs/video", "/a
 
 app.post(["/api/series/jobs", "/api/translate-series", "/api/batch-video", "/api/merge-episodes", "/api/jobs/series", "/api/video/series", "/api/video/batch"], upload.any(), (req, res) => {
   try {
-    const files = Array.isArray(req.files) ? req.files : [];
+    const received = Array.isArray(req.files) ? req.files : [];
+    const files = received.filter((f) => f.fieldname === "videos" || (f.mimetype && f.mimetype.startsWith("video/")));
+    const music = received.find((f) => f.fieldname === "backgroundMusic");
     if (!files.length) {
       return res.status(400).json({ ok: false, success: false, error: "សូមជ្រើសរើសឯកសារវីដេអូយ៉ាងតិច ១ ឯកសារ" });
     }
@@ -980,6 +1018,11 @@ app.post(["/api/series/jobs", "/api/translate-series", "/api/batch-video", "/api
     const job = createJob(jobs, files[0].path, label, voice);
     job.seriesFiles = files.map((f) => f.path);
     job.chunkSeconds = chunkSeconds;
+    if (music) {
+      if (!String(music.mimetype || "").startsWith("audio/")) { fs.promises.unlink(music.path).catch(() => {}); return res.status(400).json({ error: "ឯកសារផ្ទៃខាងក្រោយត្រូវជាឯកសារសំឡេង" }); }
+      job.backgroundMusic = music.path;
+      job.backgroundMusicVolume = Math.max(0, Math.min(0.35, Number(req.body?.backgroundMusicVolume) || 0.12));
+    }
     try {
       const mask = req.body?.manualMask ? JSON.parse(req.body.manualMask) : null;
       if (mask && [mask.x, mask.y, mask.w, mask.h].every(v => Number.isFinite(Number(v)))) {
