@@ -620,9 +620,12 @@ async function createDubbedVideo(options) {
         const segmentStart = Math.max(0, Number(segments[j].start) || 0);
         const nextStart = j + 1 < segments.length ? Math.max(segmentStart + 0.18, Number(segments[j + 1].start) || targetDuration) : targetDuration;
         const segmentEnd = Math.max(segmentStart + 0.18, Number(segments[j].end) || nextStart);
-        // Fit each Khmer line to the AI-detected speech window, not the whole gap until the next line.
-        const available = Math.max(0.18, Math.min(targetDuration - segmentStart, nextStart - segmentStart, segmentEnd - segmentStart));
         const speechDuration = await getMediaDurationSeconds(audioFiles[j]);
+        // Khmer phrasing can be longer than the source-language line. Give it enough room
+        // for natural delivery, but never let it cross the next speaker/line start.
+        const hardSlot = Math.max(0.18, Math.min(targetDuration - segmentStart, nextStart - segmentStart));
+        const naturalSlot = Math.max(segmentEnd - segmentStart, speechDuration / 1.35);
+        const available = Math.max(0.18, Math.min(hardSlot, naturalSlot));
         slice.push({ path: audioFiles[j], start: segmentStart, maxDuration: available, sourceDuration: speechDuration });
       }
       const batchPath = path.join(workDir, `batch-${batchFiles.length}.m4a`);
