@@ -678,8 +678,8 @@ async function createDubbedVideo(options) {
       const mw = Math.max(0.02, Math.min(1 - mx, Number(m.w) || 0.22));
       const mh = Math.max(0.02, Math.min(1 - my, Number(m.h) || 0.09));
       const rect = pixelRect(mx, my, mw, mh);
-      // Delogo fills the selected area using surrounding pixels; no black rectangle is drawn.
-      videoFilters.push(`delogo=x=${rect.x}:y=${rect.y}:w=${rect.w}:h=${rect.h}:show=0`);
+      // Blur only the selected patch and overlay it on the original frame; never paint black.
+      options.manualBlurRect = rect;
     }
     const fontFile = "/usr/share/fonts/truetype/noto/NotoSansKhmer-Regular.ttf";
     const safeTitle = String(videoTitle || "").trim().slice(0, 100);
@@ -720,9 +720,20 @@ async function createDubbedVideo(options) {
     const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
-    const allVideoFilters = [...videoFilters, subtitleFilter];
-    if (allVideoFilters.length) muxArgs.push("-vf", allVideoFilters.join(","));
-    muxArgs.push("-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-pix_fmt", "yuv420p", "-threads", "1", "-c:a", "copy", "-t", durStr, "-movflags", "+faststart", outputPath);
+    const subtitleGraph = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
+    let videoGraph;
+    if (options.manualBlurRect) {
+      const r = options.manualBlurRect;
+      const prefix = "[0:v]split=2[baseMask][patchSource];" +
+        `[patchSource]crop=w=${r.w}:h=${r.h}:x=${r.x}:y=${r.y},boxblur=20:10[blurPatch];` +
+        `[baseMask][blurPatch]overlay=x=${r.x}:y=${r.y}[maskedVideo]`;
+      const afterMask = videoFilters.length ? videoFilters.join(",") + "," : "";
+      videoGraph = prefix + `;[maskedVideo]${afterMask}${subtitleGraph}[vout]`;
+    } else {
+      const filters = videoFilters.length ? videoFilters.join(",") + "," : "";
+      videoGraph = `[0:v]${filters}${subtitleGraph}[vout]`;
+    }
+    muxArgs.push("-filter_complex", videoGraph, "-map", "[vout]", "-map", "1:a:0", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-pix_fmt", "yuv420p", "-threads", "1", "-c:a", "copy", "-t", durStr, "-movflags", "+faststart", outputPath);
     await runFfmpeg(muxArgs, 15 * 60 * 1000);
 
     const outStat = await fs.promises.stat(outputPath);
