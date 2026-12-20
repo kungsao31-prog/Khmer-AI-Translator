@@ -669,11 +669,13 @@ async function createDubbedVideo(options) {
     // Resolve the source dimensions once and convert normalized preview coordinates to pixels.
     const sourceDimensions = (hasManualMask || hasOcrMasks) ? await getVideoDimensions(inputPath) : null;
     const pixelRect = (x, y, w, h) => {
-      const px = Math.max(0, Math.min(sourceDimensions.width - 1, Math.round(x * sourceDimensions.width)));
-      const py = Math.max(0, Math.min(sourceDimensions.height - 1, Math.round(y * sourceDimensions.height)));
-      const pw = Math.max(1, Math.min(sourceDimensions.width - px, Math.round(w * sourceDimensions.width)));
-      const ph = Math.max(1, Math.min(sourceDimensions.height - py, Math.round(h * sourceDimensions.height)));
-      return { x: px, y: py, w: pw, h: ph };
+      // Even coordinates avoid crop failures with yuv420p chroma subsampling.
+      const evenDown = (n) => Math.max(0, Math.floor(n / 2) * 2);
+      const px = evenDown(Math.max(0, Math.min(sourceDimensions.width - 2, Math.round(x * sourceDimensions.width))));
+      const py = evenDown(Math.max(0, Math.min(sourceDimensions.height - 2, Math.round(y * sourceDimensions.height))));
+      const pw = Math.max(2, evenDown(Math.min(sourceDimensions.width - px, Math.round(w * sourceDimensions.width))));
+      const ph = Math.max(2, evenDown(Math.min(sourceDimensions.height - py, Math.round(h * sourceDimensions.height))));
+      return { x: px, y: py, w: Math.min(pw, evenDown(sourceDimensions.width - px)), h: Math.min(ph, evenDown(sourceDimensions.height - py)) };
     };
     if (hasManualMask) {
       const m = options.manualMask;
