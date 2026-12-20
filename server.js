@@ -8,25 +8,25 @@ const { spawn } = require("child_process");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 10000;
-const GEMINI_API_KEYSS = [...new Set([
-  ...(process.env.GEMINI_API_KEYS || "").split(/[\\n,;\\s]+/),
+const GEMINI_API_KEYS = [...new Set([
+  ...(process.env.GEMINI_API_KEYS || "").split(/[\n,;\s]+/),
   process.env.GEMINI_API_KEY || ""
 ].map((key) => key.trim()).filter(Boolean))];
 let activeGeminiKeyIndex = 0;
 function getGeminiApiKey() {
-  return GEMINI_API_KEYSS[activeGeminiKeyIndex % Math.max(1, GEMINI_API_KEYSS.length)] || "";
+  return GEMINI_API_KEYS[activeGeminiKeyIndex % Math.max(1, GEMINI_API_KEYS.length)] || "";
 }
 async function withGeminiKeyRotation(task) {
-  if (!GEMINI_API_KEYSS.length) throw new Error("មិនទាន់បានកំណត់ GEMINI_API_KEYS ឬ GEMINI_API_KEYSS នៅ Render ទេ");
+  if (!GEMINI_API_KEYS.length) throw new Error("មិនទាន់បានកំណត់ GEMINI_API_KEYS ឬ GEMINI_API_KEYS នៅ Render ទេ");
   let lastError;
-  for (let attempt = 0; attempt < GEMINI_API_KEYSS.length; attempt++) {
+  for (let attempt = 0; attempt < GEMINI_API_KEYS.length; attempt++) {
     activeGeminiKeyIndex = attempt;
     try { return await task(); }
     catch (error) {
       lastError = error;
       const message = String(error?.message || error);
       const retryable = /HTTP (?:400|401|403|404|408|429|500|502|503|504)|quota|rate.?limit|API key|permission|RESOURCE_EXHAUSTED|UNAUTHENTICATED/i.test(message);
-      if (!retryable || attempt === GEMINI_API_KEYSS.length - 1) throw error;
+      if (!retryable || attempt === GEMINI_API_KEYS.length - 1) throw error;
       console.warn("[GeminiKeyRotation] Key slot", attempt + 1, "failed; trying next configured key:", message.slice(0, 180));
     }
   }
