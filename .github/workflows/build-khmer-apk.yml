@@ -87,7 +87,7 @@ jobs:
               source = path.read_text()
               updated = source.replace(
                   "mavenCentral()",
-                  mirror_lines + "\\n                  mavenCentral()"
+                  mirror_lines + "\n                  mavenCentral()"
               )
               if updated != source:
                   path.write_text(updated)
