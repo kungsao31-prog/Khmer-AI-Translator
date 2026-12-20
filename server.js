@@ -8,7 +8,30 @@ const { spawn } = require("child_process");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 10000;
-const API_KEY = (process.env.GEMINI_API_KEY || "").trim();
+const GEMINI_API_KEYSS = [...new Set([
+  ...(process.env.GEMINI_API_KEYS || "").split(/[\\n,;\\s]+/),
+  process.env.GEMINI_API_KEY || ""
+].map((key) => key.trim()).filter(Boolean))];
+let activeGeminiKeyIndex = 0;
+function getGeminiApiKey() {
+  return GEMINI_API_KEYSS[activeGeminiKeyIndex % Math.max(1, GEMINI_API_KEYSS.length)] || "";
+}
+async function withGeminiKeyRotation(task) {
+  if (!GEMINI_API_KEYSS.length) throw new Error("មិនទាន់បានកំណត់ GEMINI_API_KEYS ឬ GEMINI_API_KEYSS នៅ Render ទេ");
+  let lastError;
+  for (let attempt = 0; attempt < GEMINI_API_KEYSS.length; attempt++) {
+    activeGeminiKeyIndex = attempt;
+    try { return await task(); }
+    catch (error) {
+      lastError = error;
+      const message = String(error?.message || error);
+      const retryable = /HTTP (?:400|401|403|404|408|429|500|502|503|504)|quota|rate.?limit|API key|permission|RESOURCE_EXHAUSTED|UNAUTHENTICATED/i.test(message);
+      if (!retryable || attempt === GEMINI_API_KEYSS.length - 1) throw error;
+      console.warn("[GeminiKeyRotation] Key slot", attempt + 1, "failed; trying next configured key:", message.slice(0, 180));
+    }
+  }
+  throw lastError || new Error("Gemini API keys ទាំងអស់បរាជ័យ");
+}
 const RAW_VIDEO_MODEL = (process.env.GEMINI_VIDEO_MODEL || "").trim();
 const RAW_TEXT_MODEL = (process.env.GEMINI_TEXT_MODEL || "").trim();
 const GEMINI_VIDEO_MODEL = (!RAW_VIDEO_MODEL || RAW_VIDEO_MODEL.includes("2.0") || RAW_VIDEO_MODEL.includes("2.5"))
@@ -239,7 +262,7 @@ function guessVideoMimeType(filePath) {
 
 async function uploadGeminiFile(filePath, mimeType, displayName) {
   const stat = await fs.promises.stat(filePath);
-  const startUrl = `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(API_KEY)}`;
+  const startUrl = `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(getGeminiApiKey())}`;
   const startRes = await fetch(startUrl, {
     method: "POST",
     headers: {
@@ -280,7 +303,7 @@ async function uploadGeminiFile(filePath, mimeType, displayName) {
     if (fileInfo.state === "ACTIVE") return fileInfo;
     if (fileInfo.state === "FAILED") throw new Error("Gemini មិនអាចអានឯកសារវីដេអូនេះបានទេ");
     await sleep(2000);
-    const checkRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/${fileInfo.name}?key=${encodeURIComponent(API_KEY)}`);
+    const checkRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/${fileInfo.name}?key=${encodeURIComponent(getGeminiApiKey())}`);
     if (checkRes.ok) {
       const checkData = await checkRes.json();
       fileInfo = checkData.file || checkData;
@@ -290,8 +313,8 @@ async function uploadGeminiFile(filePath, mimeType, displayName) {
 }
 
 async function deleteGeminiFile(fileName) {
-  if (!fileName || !API_KEY) return;
-  await fetch(`https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${encodeURIComponent(API_KEY)}`, {
+  if (!fileName || !getGeminiApiKey()) return;
+  await fetch(`https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${encodeURIComponent(getGeminiApiKey())}`, {
     method: "DELETE"
   }).catch(() => {});
 }
@@ -310,7 +333,10 @@ function parseGeminiJson(rawText) {
 }
 
 async function analyzeVideoWithFallback(filePath, originalName, onProgress, sourceLanguage = "auto") {
-  if (!API_KEY) throw new Error("មិនទាន់បានកំណត់ GEMINI_API_KEY នៅលើ Render ទេ");
+  return withGeminiKeyRotation(() => analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgress, sourceLanguage));
+}
+async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgress, sourceLanguage = "auto") {
+  if (!getGeminiApiKey()) throw new Error("មិនទាន់បានកំណត់ GEMINI_API_KEYS នៅលើ Render ទេ");
   const mimeType = guessVideoMimeType(filePath);
   if (onProgress) onProgress(18, "កំពុងបញ្ជូនវីដេអូទៅឱ្យ AI វិភាគ...");
   const uploaded = await uploadGeminiFile(filePath, mimeType, originalName);
@@ -355,7 +381,7 @@ async function analyzeVideoWithFallback(filePath, originalName, onProgress, sour
       const model = models[i];
       if (onProgress) onProgress(28 + i * 5, `AI (${model}) កំពុងស្កេន និងបកប្រែសាច់រឿង...`);
       try {
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(API_KEY)}`;
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(getGeminiApiKey())}`;
         const res = await fetch(apiUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -425,14 +451,17 @@ async function analyzeVideoWithFallback(filePath, originalName, onProgress, sour
 }
 
 async function translateTextWithFallback(text, style = "natural") {
-  if (!API_KEY) throw new Error("មិនទាន់បានកំណត់ GEMINI_API_KEY ទេ");
+  return withGeminiKeyRotation(() => translateTextWithFallbackUsingKey(text, style));
+}
+async function translateTextWithFallbackUsingKey(text, style = "natural") {
+  if (!getGeminiApiKey()) throw new Error("មិនទាន់បានកំណត់ GEMINI_API_KEYS ទេ");
   const models = getUniqueModels(GEMINI_TEXT_MODEL);
   let lastError = null;
   const prompt = `Translate the following text into fluent, natural Khmer (${style} tone). Return ONLY the Khmer translation without explanations:\n\n${text}`;
 
   for (const model of models) {
     try {
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(API_KEY)}`;
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(getGeminiApiKey())}`;
       const res = await fetch(apiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1030,7 +1059,7 @@ app.get(["/api/health", "/health"], (req, res) => {
     ok: true,
     status: "ok",
     provider: "Render Cloud",
-    geminiConfigured: Boolean(API_KEY),
+    geminiConfigured: GEMINI_API_KEYS.length > 0,
     models: { video: GEMINI_VIDEO_MODEL, text: GEMINI_TEXT_MODEL }
   });
 });
@@ -1324,7 +1353,7 @@ app.get("/api/*", (req, res) => {
     return res.json({
       ok: true, success: true, status: "ok",
       ffmpeg: true, ffmpegReady: true, ffmpegAvailable: true,
-      geminiConfigured: Boolean(API_KEY),
+      geminiConfigured: GEMINI_API_KEYS.length > 0,
       models: { video: GEMINI_VIDEO_MODEL, text: GEMINI_TEXT_MODEL }
     });
   }
@@ -1368,7 +1397,7 @@ app.listen(PORT, "0.0.0.0", () => {
   console.log("================================");
   console.log("Khmer AI Translator Pro");
   console.log(`Server running on port ${PORT}`);
-  console.log(`Gemini configured: ${Boolean(API_KEY)}`);
+  console.log(`Gemini configured: ${GEMINI_API_KEYS.length > 0}`);
   console.log("================================");
   setTimeout(() => {
     for (const job of jobs.values()) {
