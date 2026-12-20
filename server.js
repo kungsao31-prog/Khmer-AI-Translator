@@ -1034,6 +1034,12 @@ app.post(["/api/translate-video", "/api/video/translate", "/api/jobs/video", "/a
     }
     const voice = String(req.body?.voice || req.body?.gender || "auto").trim();
     const job = createJob(jobs, file.path, file.originalname, voice);
+    try {
+      const mask = req.body?.manualMask ? JSON.parse(req.body.manualMask) : null;
+      if (mask && [mask.x, mask.y, mask.w, mask.h].every(v => Number.isFinite(Number(v)))) {
+        job.manualMask = { x: Number(mask.x), y: Number(mask.y), w: Number(mask.w), h: Number(mask.h), enabled: mask.enabled !== false };
+      }
+    } catch (_) { console.warn("[VideoJob] Invalid manualMask payload; ignoring it"); }
     if (music) {
       if (!String(music.mimetype || "").startsWith("audio/")) { fs.promises.unlink(music.path).catch(() => {}); return res.status(400).json({ error: "ឯកសារផ្ទៃខាងក្រោយត្រូវជាឯកសារសំឡេង" }); }
       job.backgroundMusic = music.path;
