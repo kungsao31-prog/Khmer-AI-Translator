@@ -714,9 +714,9 @@ async function createDubbedVideo(options) {
       const start = Math.max(0, Number(seg.start) || 0);
       const end = Math.min(targetDuration, Math.max(start + 0.2, Number(seg.end) || start + 2));
       const caption = String(seg.text || "").replace(/[\\r\\n]+/g, " ").trim();
-      return caption ? `${index + 1}\\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\\n${caption}\\n` : "";
+      return caption ? `${index + 1}\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\n${caption}\n` : "";
     }).filter(Boolean);
-    await fs.promises.writeFile(subtitlePath, "\\uFEFF" + subtitleRows.join("\\n"), "utf8");
+    await fs.promises.writeFile(subtitlePath, "\uFEFF" + subtitleRows.join("\n"), "utf8");
     const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
