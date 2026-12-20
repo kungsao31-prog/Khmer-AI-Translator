@@ -532,19 +532,18 @@ async function mixAudioBatch(batchItems, batchOutPath) {
   const args = ["-y", "-threads", "1"];
   for (const item of batchItems) args.push("-i", item.path);
 
+  // Trim each Khmer voice clip so it cannot run into the next speaker's slot.
+  // This prevents male/female TTS lines from playing over one another.
   const filters = [];
-  if (batchItems.length === 1) {
-    const delay = Math.max(0, Math.round(batchItems[0].start * 1000));
-    filters.push(`[0:a]adelay=${delay}:all=1,aresample=44100[bOut]`);
-  } else {
-    const labels = [];
-    for (let i = 0; i < batchItems.length; i++) {
-      const delay = Math.max(0, Math.round(batchItems[i].start * 1000));
-      filters.push(`[${i}:a]adelay=${delay}:all=1,aresample=44100[v${i}]`);
-      labels.push(`[v${i}]`);
-    }
-    filters.push(`${labels.join("")}amix=inputs=${batchItems.length}:duration=longest:dropout_transition=0:normalize=0,aresample=44100[bOut]`);
+  const labels = [];
+  for (let i = 0; i < batchItems.length; i++) {
+    const item = batchItems[i];
+    const delay = Math.max(0, Math.round(item.start * 1000));
+    const maxDuration = Math.max(0.18, Number(item.maxDuration) || 8);
+    filters.push(`[${i}:a]atrim=duration=${maxDuration.toFixed(3)},asetpts=PTS-STARTPTS,aresample=44100,adelay=${delay}:all=1[v${i}]`);
+    labels.push(`[v${i}]`);
   }
+  filters.push(`${labels.join("")}amix=inputs=${batchItems.length}:duration=longest:dropout_transition=0:normalize=0,aresample=44100[bOut]`);
 
   args.push(
     "-filter_threads", "1",
@@ -594,7 +593,9 @@ async function createDubbedVideo(options) {
     for (let startIdx = 0; startIdx < segments.length; startIdx += BATCH_SIZE) {
       const slice = [];
       for (let j = startIdx; j < Math.min(startIdx + BATCH_SIZE, segments.length); j++) {
-        slice.push({ path: audioFiles[j], start: segments[j].start });
+        const nextStart = j + 1 < segments.length ? Number(segments[j + 1].start) : targetDuration;
+        const available = Math.max(0.18, Math.min(targetDuration - Number(segments[j].start || 0), nextStart - Number(segments[j].start || 0)));
+        slice.push({ path: audioFiles[j], start: Number(segments[j].start) || 0, maxDuration: available });
       }
       const batchPath = path.join(workDir, `batch-${batchFiles.length}.m4a`);
       await mixAudioBatch(slice, batchPath);
