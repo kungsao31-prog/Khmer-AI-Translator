@@ -20,6 +20,7 @@
     "express": "^4.21.2",
     "ffmpeg-static": "^5.2.0",
     "multer": "^2.0.2",
-    "node-edge-tts": "^1.2.12"
+    "node-edge-tts": "^1.2.12",
+    "@capacitor/filesystem": "^6.0.3"
   }
 }
