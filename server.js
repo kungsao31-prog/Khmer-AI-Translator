@@ -17,7 +17,7 @@ function getGeminiApiKey() {
   return GEMINI_API_KEYS[activeGeminiKeyIndex % Math.max(1, GEMINI_API_KEYS.length)] || "";
 }
 async function withGeminiKeyRotation(task) {
-  if (!GEMINI_API_KEYS.length) throw new Error("មិនទាន់បានកំណត់ GEMINI_API_KEYS ឬ GEMINI_API_KEYS នៅ Render ទេ");
+  if (!GEMINI_API_KEYS.length) throw new Error("មិនទាន់បានកំណត់ GEMINI_API_KEYS ឬ GEMINI_API_KEY នៅ Render ទេ");
   let lastError;
   for (let attempt = 0; attempt < GEMINI_API_KEYS.length; attempt++) {
     activeGeminiKeyIndex = attempt;
