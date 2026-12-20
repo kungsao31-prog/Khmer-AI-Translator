@@ -638,18 +638,18 @@ async function createDubbedVideo(options) {
     const finalAudioArgs = ["-y", "-threads", "1"];
     for (const bf of batchFiles) finalAudioArgs.push("-i", bf);
 
-    const finalFilters = [];
+    const finalAudioFilters = [];
     if (batchFiles.length === 1) {
-      finalFilters.push(`[0:a]aresample=44100,alimiter=limit=0.95,apad=whole_dur=${durStr}[mixed]`);
+      finalAudioFilters.push(`[0:a]aresample=44100,alimiter=limit=0.95,apad=whole_dur=${durStr}[mixed]`);
     } else {
       const bLabels = batchFiles.map((_, idx) => `[${idx}:a]`).join("");
-      finalFilters.push(`${bLabels}amix=inputs=${batchFiles.length}:duration=longest:dropout_transition=0:normalize=0,aresample=44100,alimiter=limit=0.95,apad=whole_dur=${durStr}[mixed]`);
+      finalAudioFilters.push(`${bLabels}amix=inputs=${batchFiles.length}:duration=longest:dropout_transition=0:normalize=0,aresample=44100,alimiter=limit=0.95,apad=whole_dur=${durStr}[mixed]`);
     }
 
     finalAudioArgs.push(
       "-filter_threads", "1",
       "-filter_complex_threads", "1",
-      "-filter_complex", finalFilters.join(";"),
+      "-filter_complex", finalAudioFilters.join(";"),
       "-map", "[mixed]",
       "-c:a", "aac",
       "-b:a", "128k",
