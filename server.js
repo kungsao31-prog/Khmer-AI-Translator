@@ -1265,6 +1265,8 @@ app.post(["/api/tts", "/api/speak"], async (req, res) => {
   }
 });
 
+app.use(require("./khmer-core-routes"));
+
 app.get("/api/*", (req, res) => {
   console.log(`[API GET] ${req.originalUrl}`);
   const uuidMatch = req.originalUrl.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
