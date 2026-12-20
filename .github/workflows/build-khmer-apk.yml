@@ -72,6 +72,33 @@ jobs:
             npx cap add android
           fi
 
+      - name: Add resilient Maven repository fallbacks
+        run: |
+          set -e
+          python3 - <<'PY'
+          from pathlib import Path
+          files = list(Path("android").rglob("*.gradle"))
+          if not files:
+              raise SystemExit("No generated Gradle Groovy files found")
+          mirror_lines = """maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }
+                  maven { url 'https://repo1.maven.org/maven2' }"""
+          changed = 0
+          for path in files:
+              source = path.read_text()
+              updated = source.replace(
+                  "mavenCentral()",
+                  mirror_lines + "\\n                  mavenCentral()"
+              )
+              if updated != source:
+                  path.write_text(updated)
+                  changed += 1
+          print(f"Added Maven Central fallbacks to {changed} Gradle file(s)")
+          if changed == 0:
+              raise SystemExit("No mavenCentral() repositories found; refusing to continue")
+          PY
+          echo "Gradle repository configuration:"
+          grep -R -n -E "maven-central.storage-download|repo1.maven.org|mavenCentral\\(\\)" android --include="*.gradle" || true
+
       - name: Sync Capacitor Android
         run: npx cap sync android
 
@@ -79,7 +106,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon --refresh-dependencies --max-workers=2 assembleDebug
 
       - name: Verify APK
         run: |
