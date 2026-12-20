@@ -223,8 +223,17 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
         return "រក្សាទុកក្នុងទូរសព្ទរួចរាល់៖ Downloads/Khmer AI Translator/"+name;
       }catch(error){try{native.cancelSave(id)}catch(_){}throw error}
     }
-    downloadBlob(blob,name);
-    return "បានចាប់ផ្តើមទាញយកតាម Browser។ សូមពិនិត្យថត Downloads។";
+    // Capacitor Android fallback: persist the MP4 in the shared Documents folder.
+    const cap=window.Capacitor;
+    const fsPlugin=cap && cap.Plugins && cap.Plugins.Filesystem;
+    if(fsPlugin && typeof fsPlugin.writeFile==="function"){
+      const data=bytesToBase64(new Uint8Array(await blob.arrayBuffer()));
+      const folder="Khmer AI Translator";
+      await fsPlugin.writeFile({path:folder+"/"+name,data,directory:"DOCUMENTS",recursive:true});
+      if(onProgress)onProgress(100);
+      return "បានរក្សាទុក MP4 ក្នុងទូរសព្ទ៖ Documents/"+folder+"/"+name;
+    }
+    throw new Error("កម្មវិធី Android នេះមិនទាន់មានមុខងាររក្សាទុកឯកសារដើមទេ។ សូមដំឡើង APK ជំនាន់ថ្មីដែលមាន Filesystem plugin។");
   }
   function apiUrl(path){const server=activeBackendUrl||base();if(!server)throw new Error("សូមពិនិត្យ Render ឬ Local Backend ជាមុន");return server+path}
   function startTimer(){stopTimer();startedAt=Date.now();$("elapsedTime").textContent="00:00";timer=setInterval(()=>$("elapsedTime").textContent=fmt((Date.now()-startedAt)/1000),1000)}
