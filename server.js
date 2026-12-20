@@ -662,6 +662,7 @@ async function createDubbedVideo(options) {
     // OCR replacement: AI returns normalized boxes (0..1). Delogo softly removes
     // the original Chinese caption, then drawtext writes its Khmer translation.
     const videoFilters = [];
+    const blurRects = [];
     const hasManualMask = options.manualMask && options.manualMask.enabled !== false;
     const hasOcrMasks = Array.isArray(onScreenText) && onScreenText.length > 0;
     // FFmpeg delogo x/y/w/h options are integer pixel coordinates, not iw/ih expressions.
@@ -682,7 +683,7 @@ async function createDubbedVideo(options) {
       const mh = Math.max(0.02, Math.min(1 - my, Number(m.h) || 0.09));
       const rect = pixelRect(mx, my, mw, mh);
       // Blur only the selected patch and overlay it on the original frame; never paint black.
-      options.manualBlurRect = rect;
+      blurRects.push({ ...rect, start: 0, end: targetDuration });
     }
     const fontFile = "/usr/share/fonts/truetype/noto/NotoSansKhmer-Regular.ttf";
     const safeTitle = String(videoTitle || "").trim().slice(0, 100);
@@ -706,7 +707,8 @@ async function createDubbedVideo(options) {
       const textFile = path.join(workDir, `khmer-screen-text-${i}.txt`);
       await fs.promises.writeFile(textFile, String(item.text).slice(0, 240), "utf8");
       const rect = pixelRect(x, y, bw, bh);
-      videoFilters.push(`delogo=x=${rect.x}:y=${rect.y}:w=${rect.w}:h=${rect.h}:show=0:enable='between(t,${start},${end})'`);
+      // Replace the source-language box with a blurred sample from the same frame.
+      blurRects.push({ ...rect, start, end });
       const textX = `w*${x}`, textY = `h*${y}`, textW = `w*${bw}`, textH = `h*${bh}`;
       videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:fontcolor=white:fontsize='max(8\\,h*${bh}*0.72)':borderw=0:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
     }
@@ -723,20 +725,21 @@ async function createDubbedVideo(options) {
     const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
-    const subtitleGraph = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
-    let videoGraph;
-    if (options.manualBlurRect) {
-      const r = options.manualBlurRect;
-      const prefix = "[0:v]split=2[baseMask][patchSource];" +
-        `[patchSource]crop=w=${r.w}:h=${r.h}:x=${r.x}:y=${r.y},boxblur=20:10[blurPatch];` +
-        `[baseMask][blurPatch]overlay=x=${r.x}:y=${r.y}[maskedVideo]`;
-      const afterMask = videoFilters.length ? videoFilters.join(",") + "," : "";
-      videoGraph = prefix + `;[maskedVideo]${afterMask}${subtitleGraph}[vout]`;
-    } else {
-      const filters = videoFilters.length ? videoFilters.join(",") + "," : "";
-      videoGraph = `[0:v]${filters}${subtitleGraph}[vout]`;
+    const subtitleGraph = "subtitles=filename='" + escapeFilterPath(subtitlePath) + "':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'";
+    const graphParts = [];
+    let currentVideo = "[0:v]";
+    for (let i = 0; i < blurRects.length; i++) {
+      const r = blurRects[i];
+      const base = "blurBase" + i, patch = "blurPatchSrc" + i, blurred = "blurredPatch" + i, next = "blurredFrame" + i;
+      graphParts.push(currentVideo + "split=2[" + base + "][" + patch + "]");
+      graphParts.push("[" + patch + "]crop=w=" + r.w + ":h=" + r.h + ":x=" + r.x + ":y=" + r.y + ",boxblur=24:12[" + blurred + "]");
+      const timed = (r.start > 0 || r.end < targetDuration) ? ":enable='between(t," + r.start + "," + r.end + ")'" : "";
+      graphParts.push("[" + base + "][" + blurred + "]overlay=x=" + r.x + ":y=" + r.y + timed + "[" + next + "]");
+      currentVideo = "[" + next + "]";
     }
-    muxArgs.push("-filter_complex", videoGraph, "-map", "[vout]", "-map", "1:a:0", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-pix_fmt", "yuv420p", "-threads", "1", "-c:a", "copy", "-t", durStr, "-movflags", "+faststart", outputPath);
+    const finalFilters = videoFilters.concat([subtitleGraph]).join(",");
+    graphParts.push(currentVideo + finalFilters + "[vout]");
+    muxArgs.push("-filter_complex", graphParts.join(";"), "-map", "[vout]", "-map", "1:a:0", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-pix_fmt", "yuv420p", "-threads", "1", "-c:a", "copy", "-t", durStr, "-movflags", "+faststart", outputPath);
     await runFfmpeg(muxArgs, 15 * 60 * 1000);
 
     const outStat = await fs.promises.stat(outputPath);
