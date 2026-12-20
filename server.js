@@ -309,7 +309,7 @@ function parseGeminiJson(rawText) {
   return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
 }
 
-async function analyzeVideoWithFallback(filePath, originalName, onProgress) {
+async function analyzeVideoWithFallback(filePath, originalName, onProgress, sourceLanguage = "auto") {
   if (!API_KEY) throw new Error("មិនទាន់បានកំណត់ GEMINI_API_KEY នៅលើ Render ទេ");
   const mimeType = guessVideoMimeType(filePath);
   if (onProgress) onProgress(18, "កំពុងបញ្ជូនវីដេអូទៅឱ្យ AI វិភាគ...");
@@ -317,6 +317,7 @@ async function analyzeVideoWithFallback(filePath, originalName, onProgress) {
 
   const prompt = [
     "You are an expert Chinese/English/Vietnamese/Thai-to-Khmer movie and drama translator and voice dubbing director.",
+    "The user-selected source language is: " + String(sourceLanguage || "auto") + ". If it is auto, identify the language from the audio and video.",
     "Watch and listen to the entire video carefully, including spoken dialogue and on-screen captions.",
     "Transcribe and translate every spoken line into natural, expressive, conversational Khmer suitable for voice-over dubbing.",
     "Identify the speaker gender ('male' or 'female') for each segment based on voice and visual context.",
@@ -775,7 +776,7 @@ function createJob(map, inputPath, originalName, voice) {
     error: null,
     segments: [],
     videoTitle: "",
-    sourceLanguage: null,
+    sourceLanguage: "auto",
     createdAt: Date.now(),
     updatedAt: Date.now(),
     finishedAt: null
@@ -862,8 +863,8 @@ async function processChunkPipeline(job, chunkPaths) {
     const analysis = await retryChunkOperation(job, i, `វិភាគ ${label}`, () =>
       analyzeVideoWithFallback(chunkPath, `part-${i + 1}.mp4`, (subPct) => {
         const mapped = chunkStartPct + Math.round((subPct / 100) * (chunkSpanPct * 0.55));
-        updateJob(job, "processing", Math.min(92, mapped), `AI កំពុងបកប្រែ ${label}...`);
-      })
+        updateJob(job, "processing", Math.min(92, mapped), `AI កំពុងស្តាប់ បកប្រែ និងស្កេនអក្សរ ${label}...`);
+      }, job.sourceLanguage || "auto")
     );
 
     if (!job.provider) job.provider = analysis.provider;
@@ -1048,6 +1049,7 @@ app.post(["/api/translate-video", "/api/video/translate", "/api/jobs/video", "/a
     }
     const voice = String(req.body?.voice || req.body?.gender || "auto").trim();
     const job = createJob(jobs, file.path, file.originalname, voice);
+    job.sourceLanguage = String(req.body?.sourceLanguage || "auto").trim();
     try {
       const mask = req.body?.manualMask ? JSON.parse(req.body.manualMask) : null;
       if (mask && [mask.x, mask.y, mask.w, mask.h].every(v => Number.isFinite(Number(v)))) {
@@ -1094,6 +1096,7 @@ app.post(["/api/series/jobs", "/api/translate-series", "/api/batch-video", "/api
     const chunkSeconds = Math.max(30, Math.min(600, Number(req.body?.chunkSeconds) || 300));
     const label = files.length === 1 ? files[0].originalname : `${files.length} ភាគ`;
     const job = createJob(jobs, files[0].path, label, voice);
+    job.sourceLanguage = String(req.body?.sourceLanguage || "auto").trim();
     job.seriesFiles = files.map((f) => f.path);
     job.chunkSeconds = chunkSeconds;
     if (music) {
