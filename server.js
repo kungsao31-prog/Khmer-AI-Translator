@@ -328,18 +328,18 @@ async function analyzeVideoWithFallback(filePath, originalName, onProgress) {
     '    { "start": 0.5, "end": 3.2, "speaker": "male", "text": "ប្រយោគបកប្រែជាភាសាខ្មែរ" }',
     '  ],',
     '  "onScreenText": [',
-    '    { "start": 0.5, "end": 4.0, "x": 0.1, "y": 0.2, "width": 0.3, "height": 0.08, "text": "អត្ថបទខ្មែរជំនួសអក្សរចិន" }',
+    '    { "start": 0.5, "end": 4.0, "x": 0.1, "y": 0.2, "width": 0.3, "height": 0.08, "sourceText": "原文", "text": "អត្ថបទខ្មែរជំនួសអក្សរចិន" }',
     '  ]',
     "}",
     "Rules:",
     "- start and end must be accurate timestamps in seconds (numbers) matching when the character speaks.",
     "- Keep Khmer translations concise enough to be spoken naturally within the segment time window.",
     "- Create a short, engaging Khmer story title based on the actual plot; do not leave videoTitle empty.",
-    "- Detect BOTH Chinese and English on-screen text that functions as captions, dialogue subtitles, labels, or story text. Ignore logos, watermarks, UI icons, and unrelated background signs.",
-    "- Translate each detected text item into concise, natural Khmer while preserving its meaning.",
+    "- Detect ONLY Chinese-language on-screen captions, dialogue subtitles, or story text. Never mask or replace English letters, Latin words, logos, watermarks, UI icons, or unrelated background signs.",
+    "- For every Chinese text item, return its exact original characters in sourceText and its concise, natural Khmer translation in text.",
     "- Return one onScreenText item per separate visible text line/block, with start/end seconds and normalized x,y,width,height (0.0 to 1.0) measured against the FULL video frame.",
-    "- Bounding boxes MUST be pixel-tight to the visible Chinese/English glyphs: include only the actual letters/characters, not the surrounding scene, faces, objects, or large empty margins. Do not enlarge the box for the Khmer translation.",
-    "- x,y identify the top-left edge of the first visible glyph; width,height end at the last visible glyph. Keep boxes as small as possible while covering every stroke of every character in that text line.",
+    "- Bounding boxes must cover every stroke of the Chinese glyphs with a small safety margin; do not include faces or unrelated objects.",
+    "- x,y,width,height describe the Chinese text line against the full frame. Include a little padding around the outside strokes so no Chinese fragments remain visible.",
     "- Track changing text: create separate timed items whenever the displayed words or position changes. Use accurate first-visible and last-visible timestamps.",
     "- Do not return duplicate boxes for the same text. Maximum 20 distinct timed text items.",
     "- If no readable Chinese or English caption text exists, return an empty onScreenText array.",
@@ -405,8 +405,9 @@ async function analyzeVideoWithFallback(filePath, originalName, onProgress) {
             end: Math.max(0.2, Number(item.end) || 4),
             x: Math.max(0, Math.min(0.98, Number(item.x) || 0)),
             y: Math.max(0, Math.min(0.98, Number(item.y) || 0)),
-            width: Math.max(0.02, Math.min(1, Number(item.width) || 0.2)),
-            height: Math.max(0.02, Math.min(1, Number(item.height) || 0.06)),
+            width: Math.max(0.002, Math.min(1, Number(item.width) || 0.002)),
+            height: Math.max(0.002, Math.min(1, Number(item.height) || 0.002)),
+            sourceText: String(item.sourceText || "").trim(),
             text: String(item.text || "").trim()
           })).filter((item) => item.text).slice(0, 20),
           segments
@@ -559,7 +560,7 @@ async function mixAudioBatch(batchItems, batchOutPath) {
     const maxDuration = Math.max(0.18, Number(item.maxDuration) || 8);
     // Fit speech into its own dialogue slot instead of abruptly chopping the last words.
     const sourceDuration = Math.max(0.18, Number(item.sourceDuration) || maxDuration);
-    let tempo = Math.max(1, sourceDuration / maxDuration);
+    let tempo = Math.min(1.35, Math.max(1, sourceDuration / maxDuration));
     const tempoFilters = [];
     while (tempo > 2.0) { tempoFilters.push("atempo=2.0"); tempo /= 2.0; }
     if (tempo > 1.001) tempoFilters.push(`atempo=${tempo.toFixed(4)}`);
@@ -664,7 +665,8 @@ async function createDubbedVideo(options) {
     const videoFilters = [];
     const blurRects = [];
     const hasManualMask = options.manualMask && options.manualMask.enabled !== false;
-    const hasOcrMasks = Array.isArray(onScreenText) && onScreenText.length > 0;
+    const chineseScreenText = (Array.isArray(onScreenText) ? onScreenText : []).filter((item) => /[\u3400-\u4DBF\u4E00-\u9FFF]/.test(String(item.sourceText || "")) && String(item.text || "").trim());
+    const hasOcrMasks = chineseScreenText.length > 0;
     // FFmpeg delogo x/y/w/h options are integer pixel coordinates, not iw/ih expressions.
     // Resolve the source dimensions once and convert normalized preview coordinates to pixels.
     const sourceDimensions = (hasManualMask || hasOcrMasks) ? await getVideoDimensions(inputPath) : null;
@@ -695,13 +697,17 @@ async function createDubbedVideo(options) {
       await fs.promises.writeFile(titleFile, safeTitle, "utf8");
       videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(titleFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize=h/20:borderw=2:bordercolor=black:box=1:boxcolor=black@0.55:boxborderw=12:x=(w-text_w)/2:y=h*0.035:enable='lt(t,${Math.max(6, targetDuration.toFixed(3))})'`);
     }
-    for (let i = 0; i < Math.min(40, onScreenText.length); i++) {
-      const item = onScreenText[i];
-      const x = Math.round(Math.max(0, Math.min(0.98, item.x)) * 10000) / 10000;
-      const y = Math.round(Math.max(0, Math.min(0.98, item.y)) * 10000) / 10000;
-      // Keep the cover exactly within the OCR glyph box; never inflate it to fit Khmer.
-      const bw = Math.max(0.002, Math.min(1 - x, Number(item.width) || 0.002));
-      const bh = Math.max(0.002, Math.min(1 - y, Number(item.height) || 0.002));
+    for (let i = 0; i < Math.min(40, chineseScreenText.length); i++) {
+      const item = chineseScreenText[i];
+      const rawX = Math.max(0, Math.min(0.999, Number(item.x) || 0));
+      const rawY = Math.max(0, Math.min(0.999, Number(item.y) || 0));
+      const rawW = Math.max(0.002, Math.min(1 - rawX, Number(item.width) || 0.002));
+      const rawH = Math.max(0.002, Math.min(1 - rawY, Number(item.height) || 0.002));
+      // Add a narrow safety margin so no Chinese stroke leaks around the blur.
+      const x = Math.max(0, rawX - 0.008);
+      const y = Math.max(0, rawY - 0.012);
+      const bw = Math.min(1 - x, rawW + (rawX - x) + 0.008);
+      const bh = Math.min(1 - y, rawH + (rawY - y) + 0.012);
       // drawbox uses input-frame dimensions. Use a soft dark cover and center the
       // Khmer line inside the same tight OCR box with a height-aware font size.
       const boxX = `iw*${x}`, boxY = `ih*${y}`, boxW = `iw*${bw}`, boxH = `ih*${bh}`;
