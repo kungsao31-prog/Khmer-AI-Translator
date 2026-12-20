@@ -102,6 +102,106 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
+      - name: Add native Android Downloads bridge
+        run: |
+          set -e
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          files = list(Path("android/app/src/main/java").rglob("MainActivity.java"))
+          if len(files) != 1:
+              raise SystemExit(f"Expected one MainActivity.java, found {len(files)}")
+          path = files[0]
+          source = path.read_text()
+          if "class AndroidFileSaverBridge" in source:
+              print("Native Downloads bridge already present")
+              raise SystemExit(0)
+          imports = """
+          import android.content.ContentValues;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import android.webkit.JavascriptInterface;
+          import java.io.OutputStream;
+          import java.util.UUID;
+          import java.util.concurrent.ConcurrentHashMap;
+          """
+          source = re.sub(r"(package [^;]+;)", r"\\1\n" + imports, source, count=1)
+          needle = "public class MainActivity extends BridgeActivity {"
+          if needle not in source:
+              raise SystemExit("Could not locate Capacitor MainActivity class declaration")
+          body = '''
+              private final AndroidFileSaverBridge fileSaverBridge = new AndroidFileSaverBridge();
+
+              @Override
+              public void onCreate(android.os.Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getBridge().getWebView().addJavascriptInterface(fileSaverBridge, "AndroidFileSaver");
+              }
+
+              public class AndroidFileSaverBridge {
+                  private final ConcurrentHashMap<String, Uri> pending = new ConcurrentHashMap<>();
+
+                  @JavascriptInterface
+                  public String startSave(String name, String mime) {
+                      try {
+                          if (Build.VERSION.SDK_INT < 29) return "ERROR:Android version មិនគាំទ្រការរក្សាទុកនេះ";
+                          ContentValues values = new ContentValues();
+                          values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                          values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                          values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Khmer AI Translator");
+                          values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                          Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                          if (uri == null) return "ERROR:មិនអាចបង្កើតឯកសារក្នុង Downloads";
+                          String id = UUID.randomUUID().toString();
+                          pending.put(id, uri);
+                          return id;
+                      } catch (Exception e) { return "ERROR:" + e.getMessage(); }
+                  }
+
+                  @JavascriptInterface
+                  public String writeChunk(String id, String base64) {
+                      try {
+                          Uri uri = pending.get(id);
+                          if (uri == null) return "ERROR:រកមិនឃើញការរក្សាទុកដែលកំពុងដំណើរការ";
+                          byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                          try (OutputStream out = getContentResolver().openOutputStream(uri, "wa")) {
+                              if (out == null) return "ERROR:មិនអាចសរសេរឯកសារ";
+                              out.write(bytes);
+                          }
+                          return "OK";
+                      } catch (Exception e) { return "ERROR:" + e.getMessage(); }
+                  }
+
+                  @JavascriptInterface
+                  public String finishSave(String id) {
+                      try {
+                          Uri uri = pending.remove(id);
+                          if (uri == null) return "ERROR:រកមិនឃើញឯកសារដែលត្រូវបញ្ចប់";
+                          ContentValues values = new ContentValues();
+                          values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                          getContentResolver().update(uri, values, null, null);
+                          return "OK";
+                      } catch (Exception e) { return "ERROR:" + e.getMessage(); }
+                  }
+
+                  @JavascriptInterface
+                  public String cancelSave(String id) {
+                      try {
+                          Uri uri = pending.remove(id);
+                          if (uri != null) getContentResolver().delete(uri, null, null);
+                          return "OK";
+                      } catch (Exception e) { return "ERROR:" + e.getMessage(); }
+                  }
+              }
+          '''
+          source = source.replace(needle, needle + body)
+          path.write_text(source)
+          print(f"Installed Android Downloads bridge in {path}")
+          PY
+
       - name: Build debug APK
         working-directory: android
         run: |
