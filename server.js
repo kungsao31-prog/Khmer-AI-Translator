@@ -720,7 +720,7 @@ async function createDubbedVideo(options) {
     const subtitleRows = segments.map((seg, index) => {
       const start = Math.max(0, Number(seg.start) || 0);
       const end = Math.min(targetDuration, Math.max(start + 0.2, Number(seg.end) || start + 2));
-      const caption = String(seg.text || "").replace(/[\\r\\n]+/g, " ").trim();
+      const caption = String(seg.text || "").replace(/[\r\n]+/g, " ").trim();
       return caption ? `${index + 1}\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\n${caption}\n` : "";
     }).filter(Boolean);
     await fs.promises.writeFile(subtitlePath, "\uFEFF" + subtitleRows.join("\n"), "utf8");
