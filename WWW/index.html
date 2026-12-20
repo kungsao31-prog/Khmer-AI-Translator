@@ -35,7 +35,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}.app{max-width:1
 .panel h2{color:#65f6e1}
 .video-wrap{border:2px solid #23d9e4;box-shadow:0 0 18px #12dce333}
 .video-wrap video{max-height:56vh;object-fit:contain}
-.library-list{display:grid;gap:9px;margin-top:12px}
+.voice-hero{display:flex;align-items:center;gap:13px;padding:14px;border:1px solid #6c69a0;border-radius:20px;background:linear-gradient(120deg,#30285a,#153b50);box-shadow:0 0 20px #6154b533;margin-bottom:15px}.voice-hero h2{margin:0 0 5px}.voice-hero .sub{margin:0}.voice-icon{width:54px;height:54px;flex:0 0 54px;border-radius:17px;display:grid;place-items:center;background:linear-gradient(145deg,#5e54c9,#16a6a4);font-size:28px}.voice-step{display:flex;align-items:center;gap:10px}.voice-step>span{width:32px;height:32px;flex:0 0 32px;border-radius:11px;background:#314a75;color:#9ff9ef;display:grid;place-items:center;font-weight:900}.voice-step .field{flex:1}.voice-output{margin-top:16px;padding:13px;border:1px solid #506b85;border-radius:18px;background:linear-gradient(145deg,#192638,#121d2b)}.voice-output-title{font-size:12px;font-weight:850;color:#82f3e5;letter-spacing:.3px}.voice-output .field{margin-bottom:8px}.voice-output textarea{min-height:100px}.library-list{display:grid;gap:9px;margin-top:12px}
 .library-item{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid #38635e;background:#0d1d1e;border-radius:15px}
 .library-item .meta{flex:1;min-width:0}
 .library-item strong{display:block;overflow-wrap:anywhere;font-size:13px}
@@ -99,7 +99,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
   <div class="brand">🇰🇭</div>
   <button class="nav active" data-panel="backend" aria-label="Backend" title="ការភ្ជាប់ Backend">⚙️<small>01</small></button>
   <button class="nav" data-panel="video" aria-label="បកប្រែវីដេអូ" title="បកប្រែវីដេអូ">🎬<small>02</small></button>
-  <button class="nav" data-panel="text" aria-label="បកប្រែអត្ថបទ" title="បកប្រែអត្ថបទ">✨<small>03</small></button>
+  <button class="nav" data-panel="text" aria-label="អត្ថបទទៅសំឡេងខ្មែរ" title="បង្កើតសំឡេងខ្មែរ">🔊<small>03</small></button>
   <button class="nav" data-panel="files" aria-label="ឯកសាររបស់ខ្ញុំ" title="ឯកសាររបស់ខ្ញុំ">📁<small>04</small></button>
   <div class="spacer"></div>
   <button class="nav" id="homeNav" aria-label="ទំព័រដើម">⌂<small>Home</small></button>
@@ -179,17 +179,28 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
 </section>
 
 <section class="panel" id="panel-text">
-  <h2>③ បកប្រែអត្ថបទ</h2>
-  <p class="sub">បញ្ចូលអត្ថបទចិន ថៃ អង់គ្លេស ឬភាសាផ្សេងៗ រួចបកប្រែ និងបង្កើតសំឡេងខ្មែរ។</p>
-  <div class="field"><label for="textLanguage">ភាសាដើម</label><select id="textLanguage"><option value="auto">ស្គាល់ដោយស្វ័យប្រវត្តិ</option><option value="Chinese">ចិន</option><option value="Thai">ថៃ</option><option value="English">អង់គ្លេស</option><option value="Vietnamese">វៀតណាម</option><option value="Korean">កូរ៉េ</option><option value="Japanese">ជប៉ុន</option><option value="other">ភាសាផ្សេង</option></select></div>
-  <div class="field"><label for="sourceText">អត្ថបទដើម</label><textarea id="sourceText" placeholder="បញ្ចូលអត្ថបទចិន ថៃ អង់គ្លេស ឬភាសាផ្សេង..."></textarea></div>
-  <button class="btn" id="translateText">✨ បកប្រែជាភាសាខ្មែរ</button>
-  <div class="field"><label for="khmerText">លទ្ធផលជាភាសាខ្មែរ</label><textarea id="khmerText" placeholder="លទ្ធផលបកប្រែនឹងបង្ហាញនៅទីនេះ"></textarea></div>
-  <div class="row"><div class="field"><label for="textVoice">សំឡេង</label><select id="textVoice"><option value="female">ស្រី</option><option value="male">ប្រុស</option></select></div><div class="field"><label for="textVoiceNote">ទម្រង់ឯកសារ</label><input id="textVoiceNote" value="MP3" readonly></div></div>
-  <button class="btn alt" id="createTts">🔊 បង្កើតសំឡេងខ្មែរ</button>
-  <audio id="audioPreview" controls class="hidden" style="width:100%;margin-top:12px"></audio>
-  <button class="btn" id="downloadAudio" disabled>⬇ ទាញយកសំឡេង MP3</button>
-  <div class="status" id="textStatus" role="status">រួចរាល់។</div>
+  <div class="voice-hero">
+    <div class="voice-icon">🇰🇭</div>
+    <div><h2>③ អត្ថបទទៅជាសំឡេងខ្មែរ</h2><p class="sub">បញ្ចូលអត្ថបទភាសាដើម រួចចុចម្តងเดียว។ AI នឹងបកប្រែជាខ្មែរ និងបង្កើតសំឡេងនិយាយខ្មែរដោយស្វ័យប្រវត្តិ។</p></div>
+  </div>
+  <div class="voice-step"><span>01</span><div class="field"><label for="textLanguage">ភាសាដើម</label><select id="textLanguage"><option value="auto">ស្គាល់ភាសាដោយស្វ័យប្រវត្តិ</option><option value="Chinese">🇨🇳 ចិន</option><option value="Thai">🇹🇭 ថៃ</option><option value="English">🇬🇧 អង់គ្លេស</option><option value="Vietnamese">🇻🇳 វៀតណាម</option><option value="Korean">🇰🇷 កូរ៉េ</option><option value="Japanese">🇯🇵 ជប៉ុន</option><option value="other">ភាសាផ្សេង</option></select></div></div>
+  <div class="field"><label for="sourceText">អត្ថបទដែលត្រូវបកប្រែ និងអានជាសំឡេង</label><textarea id="sourceText" placeholder="បញ្ចូល ឬបិទភ្ជាប់អត្ថបទចិន ថៃ អង់គ្លេស..."></textarea></div>
+  <div class="row">
+    <div class="field"><label for="textVoice">ជ្រើសរើសសំឡេងខ្មែរ</label><select id="textVoice"><option value="female">👩 សំឡេងស្រីខ្មែរ</option><option value="male">👨 សំឡេងប្រុសខ្មែរ</option></select></div>
+    <div class="field"><label for="textVoiceNote">ទម្រង់សំឡេង</label><input id="textVoiceNote" value="MP3 · Khmer" readonly></div>
+  </div>
+  <button class="btn video-action" id="translateText">✨ បកប្រែ និងបង្កើតសំឡេងខ្មែរដោយស្វ័យប្រវត្តិ</button>
+  <div class="voice-output">
+    <div class="voice-output-title">02 · លទ្ធផលអត្ថបទខ្មែរ</div>
+    <div class="field"><label for="khmerText">អត្ថបទខ្មែរដែល AI នឹងអាន</label><textarea id="khmerText" placeholder="អត្ថបទខ្មែរនឹងបង្ហាញនៅទីនេះ..."></textarea></div>
+    <button class="btn alt" id="createTts">🔊 បង្កើតសំឡេងម្ដងទៀត</button>
+  </div>
+  <div class="voice-output">
+    <div class="voice-output-title">03 · ស្តាប់ និងរក្សាទុកសំឡេង</div>
+    <audio id="audioPreview" controls class="hidden" style="width:100%;margin-top:12px"></audio>
+    <button class="btn" id="downloadAudio" disabled>⬇ ទាញយកសំឡេង MP3</button>
+  </div>
+  <div class="status" id="textStatus" role="status">រួចរាល់។ បញ្ចូលអត្ថបទ រួចចុចប៊ូតុងបកប្រែ និងបង្កើតសំឡេង។</div>
 </section>
 <div class="foot">Khmer AI Translator Pro · រក្សា API Key នៅ Backend · ឯកសារដែលទាញយកនឹងរក្សាទុកតាមការកំណត់ Browser/Android។</div>
 </main>
@@ -556,8 +567,34 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
   function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
   $("downloadSrt").addEventListener("click",async()=>{if(!segments.length)return;const content=segments.map((s,i)=>(i+1)+"\n"+srtTime(s.start)+" --> "+srtTime(s.end)+"\n"+s.translation).join("\n\n")+"\n";const blob=new Blob(["\uFEFF"+content],{type:"text/plain;charset=utf-8"});downloadBlob(blob,"Khmer-Subtitles.srt");await saveLibraryFile("Khmer-Subtitles.srt",blob,"SRT")});
   $("downloadDub").addEventListener("click",async()=>{if(!dubBlob)return;const button=$("downloadDub");button.disabled=true;try{const message=await saveBlobToPhone(dubBlob,"Khmer-AI-Translated-Video.mp4","video/mp4",p=>setStatus("dubStatus","កំពុងរក្សាទុក MP4 ក្នុងទូរសព្ទ "+p+"%..."));const stored=await saveLibraryFile("Khmer-AI-Translated-Video.mp4",dubBlob,"វីដេអូ MP4");setStatus("dubStatus",message+(stored?"\nបានរក្សាទុកច្បាប់ចម្លងក្នុងកម្មវិធីផងដែរ។":""),"good")}catch(e){setStatus("dubStatus","រក្សាទុកវីដេអូមិនបាន៖ "+e.message,"error")}finally{button.disabled=false}});
-  $("translateText").addEventListener("click",async()=>{const t=$("sourceText").value.trim();if(!t){setStatus("textStatus","សូមបញ្ចូលអត្ថបទដើមជាមុន។","error");return}try{await ensureBackend();setStatus("textStatus","កំពុងបកប្រែអត្ថបទ...");const r=await fetch(apiUrl("/api/khmer/translate"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:t,sourceLanguage:$("textLanguage").value})});const d=await r.json();if(!r.ok)throw new Error(d.error||"បកប្រែមិនបាន");$("khmerText").value=d.translation||d.translatedText||"";setStatus("textStatus","បកប្រែអត្ថបទរួចរាល់។","good")}catch(e){setStatus("textStatus","បកប្រែមិនបាន៖ "+e.message,"error")}});
-  $("createTts").addEventListener("click",async()=>{const t=$("khmerText").value.trim();if(!t){setStatus("textStatus","សូមបញ្ចូល ឬបកប្រែអត្ថបទខ្មែរជាមុន។","error");return}try{await ensureBackend();setStatus("textStatus","កំពុងបង្កើតសំឡេងខ្មែរ MP3...");const r=await fetch(apiUrl("/api/khmer/tts"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:t,gender:$("textVoice").value})});if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||"បង្កើតសំឡេងមិនបាន")}const blob=await r.blob();audioBlob=blob;if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=URL.createObjectURL(blob);$("audioPreview").src=audioUrl;$("audioPreview").classList.remove("hidden");$("downloadAudio").disabled=false;setStatus("បង្កើតសំឡេងខ្មែរ MP3 រួចរាល់។","good")}catch(e){setStatus("បង្កើតសំឡេងមិនបាន៖ "+e.message,"error")}});
+  async function generateKhmerAudio(text){
+    await ensureBackend();
+    setStatus("textStatus","កំពុងបង្កើតសំឡេងខ្មែរជា MP3...");
+    const response=await fetch(apiUrl("/api/khmer/tts"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,gender:$("textVoice").value})});
+    if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||"បង្កើតសំឡេងមិនបាន")}
+    const blob=await response.blob();audioBlob=blob;
+    if(audioUrl)URL.revokeObjectURL(audioUrl);
+    audioUrl=URL.createObjectURL(blob);$("audioPreview").src=audioUrl;$("audioPreview").classList.remove("hidden");
+    $("downloadAudio").disabled=false;
+  }
+  $("translateText").addEventListener("click",async()=>{
+    const input=$("sourceText").value.trim();
+    if(!input){setStatus("textStatus","សូមបញ្ចូលអត្ថបទដើមជាមុន។","error");return}
+    const button=$("translateText");button.disabled=true;
+    try{
+      await ensureBackend();setStatus("textStatus","ជំហាន ១/២៖ កំពុងបកប្រែទៅជាភាសាខ្មែរ...");
+      const response=await fetch(apiUrl("/api/khmer/translate"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:input,sourceLanguage:$("textLanguage").value})});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||"បកប្រែមិនបាន");
+      const khmer=data.translation||data.translatedText||data.result||"";
+      if(!khmer.trim())throw new Error("AI មិនបានផ្តល់អត្ថបទខ្មែរទេ");
+      $("khmerText").value=khmer;
+      setStatus("textStatus","ជំហាន ២/២៖ បកប្រែរួចហើយ កំពុងបង្កើតសំឡេងខ្មែរ...");
+      await generateKhmerAudio(khmer);
+      setStatus("textStatus","រួចរាល់! បានបកប្រែជាខ្មែរ និងបង្កើតសំឡេង MP3។ អ្នកអាចស្តាប់ ឬទាញយកបាន។","good");
+    }catch(error){setStatus("textStatus","ដំណើរការមិនបាន៖ "+error.message,"error")}
+    finally{button.disabled=false}
+  });
+  $("createTts").addEventListener("click",async()=>{const text=$("khmerText").value.trim();if(!text){setStatus("textStatus","សូមបញ្ចូលអត្ថបទខ្មែរជាមុន។","error");return}const button=$("createTts");button.disabled=true;try{await generateKhmerAudio(text);setStatus("textStatus","បង្កើតសំឡេងខ្មែរឡើងវិញរួចរាល់។","good")}catch(error){setStatus("textStatus","បង្កើតសំឡេងមិនបាន៖ "+error.message,"error")}finally{button.disabled=false}});
   $("downloadAudio").addEventListener("click",async()=>{if(audioBlob){downloadBlob(audioBlob,"Khmer-Voice.mp3");await saveLibraryFile("Khmer-Voice.mp3",audioBlob,"សំឡេង MP3")}});
   renderLibrary();
   checkBackend().catch(e=>{$("connectionDot").classList.remove("ok");$("connectionLabel").textContent="មិនទាន់ភ្ជាប់";setStatus("backendStatus","មិនទាន់ភ្ជាប់៖ "+e.message+"។ សូមចុច «រក្សាទុក និងពិនិត្យការភ្ជាប់»។","error")});
