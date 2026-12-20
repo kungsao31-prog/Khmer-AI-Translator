@@ -693,9 +693,9 @@ async function createDubbedVideo(options) {
     if (safeTitle) {
       const titleFile = path.join(workDir, "khmer-video-title.txt");
       await fs.promises.writeFile(titleFile, safeTitle, "utf8");
-      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(titleFile)}:fontcolor=white:fontsize=h/22:borderw=2:bordercolor=black:box=1:boxcolor=black@0.55:boxborderw=12:x=(w-text_w)/2:y=h*0.035:enable='lt(t,${Math.max(6, targetDuration.toFixed(3))})'`);
+      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(titleFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize=h/20:borderw=2:bordercolor=black:box=1:boxcolor=black@0.55:boxborderw=12:x=(w-text_w)/2:y=h*0.035:enable='lt(t,${Math.max(6, targetDuration.toFixed(3))})'`);
     }
-    for (let i = 0; i < Math.min(20, onScreenText.length); i++) {
+    for (let i = 0; i < Math.min(40, onScreenText.length); i++) {
       const item = onScreenText[i];
       const x = Math.round(Math.max(0, Math.min(0.98, item.x)) * 10000) / 10000;
       const y = Math.round(Math.max(0, Math.min(0.98, item.y)) * 10000) / 10000;
@@ -712,7 +712,7 @@ async function createDubbedVideo(options) {
       // Replace the source-language box with a blurred sample from the same frame.
       blurRects.push({ ...rect, start, end });
       const textX = `w*${x}`, textY = `h*${y}`, textW = `w*${bw}`, textH = `h*${bh}`;
-      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:fontcolor=white:fontsize='max(8\\,h*${bh}*0.72)':borderw=0:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
+      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize='max(12\\,h*${bh}*0.78)':borderw=0:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
     }
     // Burn Khmer dialogue captions into the MP4. Previously the app only generated
     // Khmer audio, so a successful dub could still have no visible Khmer subtitles.
@@ -734,7 +734,7 @@ async function createDubbedVideo(options) {
       const r = blurRects[i];
       const base = "blurBase" + i, patch = "blurPatchSrc" + i, blurred = "blurredPatch" + i, next = "blurredFrame" + i;
       graphParts.push(currentVideo + "split=2[" + base + "][" + patch + "]");
-      graphParts.push("[" + patch + "]crop=w=" + r.w + ":h=" + r.h + ":x=" + r.x + ":y=" + r.y + ",boxblur=24:12[" + blurred + "]");
+      graphParts.push("[" + patch + "]crop=w=" + r.w + ":h=" + r.h + ":x=" + r.x + ":y=" + r.y + ",boxblur=40:20[" + blurred + "]");
       const timed = (r.start > 0 || r.end < targetDuration) ? ":enable='between(t," + r.start + "," + r.end + ")'" : "";
       graphParts.push("[" + base + "][" + blurred + "]overlay=x=" + r.x + ":y=" + r.y + timed + "[" + next + "]");
       currentVideo = "[" + next + "]";
