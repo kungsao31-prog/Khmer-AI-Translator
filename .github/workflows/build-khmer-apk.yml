@@ -128,7 +128,7 @@ jobs:
           import java.util.UUID;
           import java.util.concurrent.ConcurrentHashMap;
           """
-          source = re.sub(r"(package [^;]+;)", r"\\1\n" + imports, source, count=1)
+          source = re.sub(r"(package [^;]+;)", r"\1\n" + imports, source, count=1)
           needle = "public class MainActivity extends BridgeActivity {"
           if needle not in source:
               raise SystemExit("Could not locate Capacitor MainActivity class declaration")
@@ -153,7 +153,7 @@ jobs:
                           values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
                           values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Khmer AI Translator");
                           values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-                          Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                          Uri uri = MainActivity.this.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                           if (uri == null) return "ERROR:មិនអាចបង្កើតឯកសារក្នុង Downloads";
                           String id = UUID.randomUUID().toString();
                           pending.put(id, uri);
@@ -167,7 +167,7 @@ jobs:
                           Uri uri = pending.get(id);
                           if (uri == null) return "ERROR:រកមិនឃើញការរក្សាទុកដែលកំពុងដំណើរការ";
                           byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
-                          try (OutputStream out = getContentResolver().openOutputStream(uri, "wa")) {
+                          try (OutputStream out = MainActivity.this.getContentResolver().openOutputStream(uri, "wa")) {
                               if (out == null) return "ERROR:មិនអាចសរសេរឯកសារ";
                               out.write(bytes);
                           }
@@ -182,7 +182,7 @@ jobs:
                           if (uri == null) return "ERROR:រកមិនឃើញឯកសារដែលត្រូវបញ្ចប់";
                           ContentValues values = new ContentValues();
                           values.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                          getContentResolver().update(uri, values, null, null);
+                          MainActivity.this.getContentResolver().update(uri, values, null, null);
                           return "OK";
                       } catch (Exception e) { return "ERROR:" + e.getMessage(); }
                   }
@@ -191,7 +191,7 @@ jobs:
                   public String cancelSave(String id) {
                       try {
                           Uri uri = pending.remove(id);
-                          if (uri != null) getContentResolver().delete(uri, null, null);
+                          if (uri != null) MainActivity.this.getContentResolver().delete(uri, null, null);
                           return "OK";
                       } catch (Exception e) { return "ERROR:" + e.getMessage(); }
                   }
