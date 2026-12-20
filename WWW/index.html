@@ -113,7 +113,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
 <section class="panel active" id="panel-backend">
   <h2>① ការភ្ជាប់ Backend</h2>
   <p class="sub">ភ្ជាប់ Render Cloud ជាចម្បង និងប្ដូរទៅ Local Server ក្នុងទូរសព្ទ ប្រសិនបើ Cloud មិនឆ្លើយតប។</p>
-  <div class="field"><label for="backendUrl">Render Cloud Backend URL</label><input id="backendUrl" type="url" inputmode="url" value="https://khmer-ai-translator.onrender.com" placeholder="https://your-service.onrender.com"></div>
+  <div class="field"><label for="backendUrl">Render Cloud Backend URL</label><input id="backendUrl" type="url" inputmode="url" value="https://khmer-ai-video-backend-new.onrender.com" placeholder="https://your-service.onrender.com"></div>
   <div class="field"><label for="localBackendUrl">Android Local Backend URL (Termux)</label><input id="localBackendUrl" type="url" inputmode="url" value="http://127.0.0.1:3000" placeholder="http://127.0.0.1:3000"></div>
   <button class="btn" id="checkBackend">រក្សាទុក និងពិនិត្យ Server ទាំងពីរ</button>
   <div class="status" id="backendStatus" role="status">សូមចុចពិនិត្យការភ្ជាប់។ API Key ត្រូវរក្សាទុកក្នុង Environment របស់ Render ឬ Termux ប៉ុណ្ណោះ។</div>
@@ -236,7 +236,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
   $("homeNav").addEventListener("click",()=>showPanel("backend"));
   const savedBackendUrl=localStorage.getItem("khmerBackendUrl")||"";
   const savedLocalBackendUrl=localStorage.getItem("khmerLocalBackendUrl")||"http://127.0.0.1:3000";
-  $("backendUrl").value=savedBackendUrl||$("backendUrl").value||"https://khmer-ai-translator.onrender.com";
+  $("backendUrl").value=savedBackendUrl||$("backendUrl").value||"https://khmer-ai-video-backend-new.onrender.com";
   $("localBackendUrl").value=savedLocalBackendUrl;
   async function probeBackend(url,label){
     const controller=new AbortController();
