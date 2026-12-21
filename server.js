@@ -1249,7 +1249,7 @@ app.get(["/api/jobs/:id", "/api/video/jobs/:id", "/api/status/:id", "/api/video/
   });
 });
 
-app.get(["/api/jobs/:id/video", "/api/jobs/:id/download", "/api/video/download/:id", "/api/download/:id"], (req, res) => {
+app.get(["/api/jobs/:id/video", "/api/jobs/:id/download", "/api/video/jobs/:id/download", "/api/video/download/:id", "/api/download/:id"], (req, res) => {
   const job = jobs.get(req.params.id);
   if (!job || !job.output || !fs.existsSync(job.output)) {
     return res.status(404).json({ ok: false, error: "រកមិនឃើញឯកសារវីដេអូ MP4 ទេ" });
