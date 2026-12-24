@@ -365,8 +365,10 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
         const response=await fetch(apiUrl("/api/jobs/"+encodeURIComponent(jobId)),{cache:"no-store"});
         const job=await response.json().catch(()=>({}));
         if(!response.ok)throw new Error(job.error||"មិនអាចពិនិត្យស្ថានភាពរឿងភាគបាន");
-        const pct=15+(Math.max(0,Math.min(100,Number(job.progress)||0))*.70);
-        setProgress(pct,job.message||("កំពុងបកប្រែរឿងភាគ "+files.length+" ភាគ..."),true);
+        const backendProgress=Math.max(0,Math.min(100,Number(job.progress)||0));
+        const pct=15+(backendProgress*.75);
+        const progressLabel=(job.message||("កំពុងបកប្រែរឿងភាគ "+files.length+" ភាគ..."))+" · Backend "+Math.round(backendProgress)+"%";
+        setProgress(pct,progressLabel,job.status!=="completed"&&job.status!=="failed");
         setStatus("seriesStatus",files.map((file,index)=>(index+1)+". "+file.name+" — "+(index===0?"ដំណើរការតាមលំដាប់":"រង់ចាំតាមលំដាប់")).join("\n")+"\n\n"+(job.message||"កំពុងដំណើរការ..."));
         if(job.status==="failed"){
           if(job.canResume){
@@ -389,7 +391,14 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
       dubBlob=blob;dubUrl=URL.createObjectURL(blob);$("dubPlayer").src=dubUrl;$("dubResult").classList.remove("hidden");$("downloadDub").disabled=false;
       setProgress(94,"MP4 រួចរាល់ · កំពុងរក្សាទុក...",false);
       try{
-        const message=await saveBlobToPhone(blob,"Khmer-Complete-Series.mp4","video/mp4",p=>setProgress(94+p*.06,"កំពុងរក្សាទុក MP4 "+p+"%",false));
+        let message;
+        try {
+          message=await saveBlobToPhone(blob,"Khmer-Complete-Series.mp4","video/mp4",p=>setProgress(94+p*.06,"កំពុងរក្សាទុក MP4 "+p+"%",false));
+        } catch (nativeSaveError) {
+          // Web/PWA fallback: offer the browser's normal file download instead of losing the completed MP4.
+          downloadBlob(blob,"Khmer-Complete-Series.mp4");
+          message="បានបញ្ជូន MP4 ទៅការទាញយករបស់កម្មវិធីរុករក។ "+nativeSaveError.message;
+        }
         const stored=await saveLibraryFile("Khmer-Complete-Series.mp4",blob,"រឿងភាគខ្មែរភ្ជាប់រួច");
         setProgress(100,"រួចរាល់ · 100%",false);
         setStatus("seriesStatus","បកប្រែ "+files.length+" ភាគ និងភ្ជាប់ជា MP4 តែមួយរួចរាល់។ "+message+(stored?" បានរក្សាទុកក្នុងកម្មវិធីផងដែរ。":""),"good");
