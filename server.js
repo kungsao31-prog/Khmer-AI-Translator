@@ -778,7 +778,7 @@ async function createDubbedVideo(options) {
       const r = blurRects[i];
       const base = "blurBase" + i, patch = "blurPatchSrc" + i, blurred = "blurredPatch" + i, next = "blurredFrame" + i;
       graphParts.push(currentVideo + "split=2[" + base + "][" + patch + "]");
-      graphParts.push("[" + patch + "]crop=w=" + r.w + ":h=" + r.h + ":x=" + r.x + ":y=" + r.y + ",boxblur=40:20[" + blurred + "]");
+      graphParts.push("[" + patch + "]crop=w=" + r.w + ":h=" + r.h + ":x=" + r.x + ":y=" + r.y + ",boxblur=40:2:20:2[" + blurred + "]");
       const timed = (r.start > 0 || r.end < targetDuration) ? ":enable='between(t," + r.start + "," + r.end + ")'" : "";
       graphParts.push("[" + base + "][" + blurred + "]overlay=x=" + r.x + ":y=" + r.y + timed + "[" + next + "]");
       currentVideo = "[" + next + "]";
