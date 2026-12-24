@@ -640,6 +640,10 @@ async function createDubbedVideo(options) {
           ? "female"
           : (segment.speaker === "male" ? "male" : "female");
       await createKhmerSpeech(segment.text, audioPath, segmentVoice);
+      const audioStat = await fs.promises.stat(audioPath).catch(() => null);
+      if (!audioStat || audioStat.size < 128) {
+        throw new Error(`សំឡេងខ្មែរឃ្លាទី ${index + 1} មិនត្រូវបានបង្កើត ឬឯកសារសំឡេងទទេ`);
+      }
       audioFiles[index] = audioPath;
     });
 
@@ -661,6 +665,8 @@ async function createDubbedVideo(options) {
       }
       const batchPath = path.join(workDir, `batch-${batchFiles.length}.m4a`);
       await mixAudioBatch(slice, batchPath);
+      const batchStat = await fs.promises.stat(batchPath).catch(() => null);
+      if (!batchStat || batchStat.size < 1024) throw new Error("ការលាយសំឡេងខ្មែរមិនបានបង្កើតឯកសារសំឡេងពេញលេញទេ");
       batchFiles.push(batchPath);
     }
 
@@ -688,6 +694,8 @@ async function createDubbedVideo(options) {
       mixedAudioPath
     );
     await runFfmpeg(finalAudioArgs, 3 * 60 * 1000);
+    const mixedStat = await fs.promises.stat(mixedAudioPath).catch(() => null);
+    if (!mixedStat || mixedStat.size < 1024) throw new Error("សំឡេងខ្មែរចុងក្រោយទទេ ឬមិនពេញលេញ · មិនអនុញ្ញាតឱ្យបង្កើត MP4 ស្ងាត់ទេ");
 
     if (onProgress) onProgress(85, "កំពុងភ្ជាប់សំឡេងខ្មែរចូលវីដេអូ...");
     // OCR replacement: AI returns normalized boxes (0..1). Delogo softly removes
@@ -781,7 +789,7 @@ async function createDubbedVideo(options) {
     await runFfmpeg(muxArgs, 15 * 60 * 1000);
 
     const outStat = await fs.promises.stat(outputPath);
-    if (!outStat.size) throw new Error("វីដេអូ MP4 ដែលបានបង្កើតមានទំហំសូន្យ");
+    if (outStat.size <= 1024) throw new Error("វីដេអូ MP4 ដែលបានបង្កើតទទេ ឬមិនពេញលេញ");
     return { outputPath, size: outStat.size, duration: targetDuration, segments: segments.length };
   } finally {
     await fs.promises.unlink(mixedAudioPath).catch(() => {});
