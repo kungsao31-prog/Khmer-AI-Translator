@@ -116,7 +116,7 @@ def parse_segments(response_text):
             continue
         start = float(item.get("start", 0) or 0)
         end = float(item.get("end", start + 2) or (start + 2))
-        text = str(item.get("khmer", item.get("text", ""))).strip()
+        text = str(item.get("khmer", item.get("text", ""))).replace("\\u200b", "").replace("\\ufeff", "").strip()\n        text = __import__("unicodedata").normalize("NFC", text)
         if not text:
             continue
         start = max(0.0, start)
@@ -172,7 +172,7 @@ def build_translation_prompt(style="natural", speaker_labels=False):
 3. បង្កើត subtitle ជាប្រយោគខ្លីៗ តាមលំដាប់ពេលវេលា។
 4. ពេល start និង end ត្រូវជាវិនាទីគិតចាប់ពីដើមវីដេអូ។
 5. កុំបង្កើត timestamp ដោយស្មាន ប្រសិនបើមិនអាចកំណត់បាន សូមប្រើការប៉ាន់ប្រមាណដែលសមហេតុផល។
-6. អក្សរខ្មែរត្រូវសរសេរពេញលេញ ត្រឹមត្រូវ រួមទាំងស្រៈ ជើងអក្សរ និងសញ្ញាវណ្ណយុត្តិ។
+6. អក្សរខ្មែរត្រូវសរសេរពេញលេញ ត្រឹមត្រូវ រួមទាំងស្រៈ ជើងអក្សរ និងសញ្ញាវណ្ណយុត្តិ។ កុំកាត់ពាក្យ ឬព្យាង្គខ្មែររវាង subtitle ពីរ។\n7. រក្សាស្រៈនិស្ស័យ ជើងអក្សរ និងសញ្ញាទាំងអស់ឱ្យនៅជាប់ព្យញ្ជនៈត្រឹមត្រូវ ហើយពិនិត្យអក្ខរាវិរុទ្ធមុនឆ្លើយ។ Normalize អត្ថបទខ្មែរជា Unicode NFC។
 7. {speaker_rule}
 8. រំលងតន្ត្រី ឬសំឡេងរំខានដែលគ្មានពាក្យនិយាយ។
 
