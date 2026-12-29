@@ -401,7 +401,6 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
     "- Normalize all Khmer text to Unicode NFC before returning JSON.",
     "- Listen to the audio first; transcribe exact spoken meaning before translating. Do not rely on OCR captions as a substitute for speech.",
     "- Translate every complete spoken sentence into natural, grammatical Khmer. Do not summarize, omit short words, or add unspoken words.",
-    "- Translate every complete spoken sentence into natural, grammatical Khmer. Do not summarize, omit short words, or add unspoken words.",
     "- Use standard Khmer Unicode spelling. Preserve all consonants, dependent vowels, independent vowels, subscripts, diacritics and final consonants. Proofread every sentence for missing vowel signs and broken syllables.",
     "- Never split a Khmer word across subtitle segments. Keep complete words and natural phrase boundaries.",
     "- Normalize returned Khmer text to Unicode NFC. Do not transliterate Khmer into Latin letters.",
