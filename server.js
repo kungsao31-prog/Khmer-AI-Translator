@@ -149,21 +149,52 @@ async function runWithConcurrency(items, concurrency, worker) {
 }
 
 function splitKhmerText(text, maxLen = 170) {
-  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  const clean = String(text || "")
+    .normalize("NFC")
+    .replace(/[\\u200B-\\u200F\\uFEFF]/g, "")
+    .replace(/\\s+/g, " ")
+    .trim();
   if (!clean) return [];
-  if (clean.length <= maxLen) return [clean];
-  const chunks = [];
-  let rest = clean;
-  while (rest.length > maxLen) {
-    let cut = rest.lastIndexOf(" ", maxLen);
-    if (cut < Math.floor(maxLen * 0.5)) cut = maxLen;
-    chunks.push(rest.slice(0, cut).trim());
-    rest = rest.slice(cut).trim();
+
+  // Segment Khmer by words first. If a single unusually long token must be
+  // divided, use grapheme clusters so dependent vowels and subscripts stay attached.
+  const wordParts = typeof Intl.Segmenter === "function"
+    ? Array.from(new Intl.Segmenter("km", { granularity: "word" }).segment(clean), part => part.segment)
+    : clean.split(/(\\s+)/).filter(Boolean);
+  const graphemes = (value) => typeof Intl.Segmenter === "function"
+    ? Array.from(new Intl.Segmenter("km", { granularity: "grapheme" }).segment(value), part => part.segment)
+    : Array.from(value);
+
+  const safeParts = [];
+  for (const part of wordParts) {
+    if (part.length <= maxLen || /^\\s+$/.test(part)) {
+      safeParts.push(part);
+      continue;
+    }
+    let piece = "";
+    for (const cluster of graphemes(part)) {
+      if (piece && piece.length + cluster.length > maxLen) {
+        safeParts.push(piece);
+        piece = "";
+      }
+      piece += cluster;
+    }
+    if (piece) safeParts.push(piece);
   }
-  if (rest) chunks.push(rest);
+
+  const chunks = [];
+  let current = "";
+  for (const part of safeParts) {
+    if (current && current.length + part.length > maxLen && !/^\\s/.test(part)) {
+      chunks.push(current.trim());
+      current = part.trimStart();
+    } else {
+      current += part;
+    }
+  }
+  if (current.trim()) chunks.push(current.trim());
   return chunks;
 }
-
 async function synthesizeWithGoogleFallback(text, outPath) {
   const chunks = splitKhmerText(text, 170);
   if (!chunks.length) throw new Error("គ្មានអត្ថបទសម្រាប់បង្កើតសំឡេងទេ");
@@ -362,6 +393,9 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
     '  ]',
     "}",
     "KHMER ORTHOGRAPHY AND SPEECH ACCURACY:",
+    "- Return each Khmer subtitle as complete natural phrases; do not split a word or syllable between adjacent segments."
+    , "- Preserve every Khmer dependent vowel, subscript consonant, diacritic and final consonant; proofread each sentence against the audio."
+    , "- Normalize all Khmer text to Unicode NFC before returning JSON."
     "- Listen to the audio first; transcribe exact spoken meaning before translating. Do not rely on OCR captions as a substitute for speech.",
     "- Translate every complete spoken sentence into natural, grammatical Khmer. Do not summarize, omit short words, or add unspoken words.",
     "- Use standard Khmer Unicode spelling. Preserve all consonants, dependent vowels, independent vowels, subscripts, diacritics and final consonants. Proofread every sentence for missing vowel signs and broken syllables.",
