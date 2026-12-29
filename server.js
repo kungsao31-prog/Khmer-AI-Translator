@@ -41,6 +41,8 @@ const GEMINI_TEXT_MODEL = (!RAW_TEXT_MODEL || RAW_TEXT_MODEL.includes("2.0") || 
   ? "gemini-3.8-flash"
   : RAW_TEXT_MODEL;
 
+const MAX_VIDEO_UPLOAD_MB = 500;
+const MAX_VIDEO_UPLOAD_BYTES = MAX_VIDEO_UPLOAD_MB * 1024 * 1024;
 const AUTO_CHUNK_SECONDS = 600; // កាត់វីដេអូជាវគ្គ ១០ នាទី (៦០០ វិនាទី) ដោយស្វ័យប្រវត្តិ
 const TMP = path.join(os.tmpdir(), "khmer-ai-translator");
 const UPLOAD_DIR = path.join(TMP, "uploads");
@@ -115,7 +117,7 @@ const storage = multer.diskStorage({
 });
 const upload = multer({
   storage,
-  limits: { fileSize: 2 * 1024 * 1024 * 1024 }
+  limits: { fileSize: MAX_VIDEO_UPLOAD_BYTES, files: 21 }
 });
 
 function sleep(ms) {
@@ -346,7 +348,8 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
     "The user-selected source language is: " + String(sourceLanguage || "auto") + ". If it is auto, identify the language from the audio and video.",
     "Watch and listen to the entire video carefully, including spoken dialogue and on-screen captions.",
     "Transcribe and translate every spoken line into natural, expressive, conversational Khmer suitable for voice-over dubbing.",
-    "Identify the speaker gender ('male' or 'female') for each segment based on voice and visual context.",
+    "Identify the speaker gender ('male' or 'female') for EVERY dialogue segment using the audible voice first and visual context as a secondary clue.",
+    "Keep the same speaker gender consistent across that character's dialogue; do not alternate voices for one character. If uncertain, use the clearest voice evidence and choose male or female rather than omitting the speaker field." ,
     "Return ONLY valid JSON with this exact structure (no markdown, no extra commentary):",
     "{",
     '  "videoTitle": "ចំណងជើងរឿងខ្លីជាភាសាខ្មែរដែល AI បង្កើតតាមសាច់រឿង",',
@@ -1066,6 +1069,7 @@ app.get(["/api/health", "/health"], (req, res) => {
     status: "ok",
     provider: "Render Cloud",
     geminiConfigured: GEMINI_API_KEYS.length > 0,
+    maxVideoUploadMB: MAX_VIDEO_UPLOAD_MB,
     models: { video: GEMINI_VIDEO_MODEL, text: GEMINI_TEXT_MODEL }
   });
 });
@@ -1125,6 +1129,11 @@ app.post(["/api/series/jobs", "/api/translate-series", "/api/batch-video", "/api
     const music = received.find((f) => f.fieldname === "backgroundMusic");
     if (!files.length) {
       return res.status(400).json({ ok: false, success: false, error: "សូមជ្រើសរើសឯកសារវីដេអូយ៉ាងតិច ១ ឯកសារ" });
+    }
+    const totalVideoBytes = files.reduce((sum, file) => sum + Number(file.size || 0), 0);
+    if (totalVideoBytes > MAX_VIDEO_UPLOAD_BYTES) {
+      for (const f of received) fs.promises.unlink(f.path).catch(() => {});
+      return res.status(413).json({ ok: false, success: false, error: `ទំហំវីដេអូសរុបលើស ${MAX_VIDEO_UPLOAD_MB} MB។ សូមបង្រួម ឬបញ្ចូលវីដេអូតិចជាងនេះ។` });
     }
     if (activeMediaJobId) {
       for (const f of files) fs.promises.unlink(f.path).catch(() => {});
@@ -1376,6 +1385,19 @@ app.get("/api/*", (req, res) => {
 });
 app.use(require('./chunk-translator'));
 app.use(require('./nice-dubber-routes'));
+
+app.use((err, req, res, next) => {
+  if (err instanceof multer.MulterError) {
+    const tooLarge = err.code === "LIMIT_FILE_SIZE";
+    const message = tooLarge
+      ? "ឯកសារធំពេក។ ទំហំអតិបរមាគឺ " + MAX_VIDEO_UPLOAD_MB + " MB ក្នុងមួយឯកសារ។"
+      : (err.code === "LIMIT_FILE_COUNT"
+        ? "ចំនួនឯកសារលើសកំណត់ (អតិបរមា ២០ វីដេអូ និងសំឡេងផ្ទៃខាងក្រោយ ១ ឯកសារ)។"
+        : "ការផ្ទុកឯកសារមានបញ្ហា៖ " + err.message);
+    return res.status(tooLarge ? 413 : 400).json({ ok: false, success: false, error: message });
+  }
+  return next(err);
+});
 
         app.get("*", (req, res) => {
   if (req.path.startsWith("/api/")) {
