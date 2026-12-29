@@ -634,9 +634,12 @@ async function createDubbedVideo(options) {
     if (onProgress) onProgress(50, "កំពុងបង្កើតសំឡេងខ្មែរតួប្រុស និងតួស្រី...");
     await runWithConcurrency(segments, TTS_CONCURRENCY, async (segment, index) => {
       const audioPath = path.join(workDir, `speech-${String(index).padStart(5, "0")}.mp3`);
+      // Accept both frontend values ("female") and the explicit backend alias.
+      // "female" must force every segment to the female Khmer voice, not fall
+      // through to the AI-detected speaker gender.
       const segmentVoice = voice === "male"
         ? "male"
-        : voice === "female_only"
+        : (voice === "female" || voice === "female_only")
           ? "female"
           : (segment.speaker === "male" ? "male" : "female");
       await createKhmerSpeech(segment.text, audioPath, segmentVoice);
