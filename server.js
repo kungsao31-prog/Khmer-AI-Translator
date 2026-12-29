@@ -1079,6 +1079,12 @@ app.post(["/api/translate-video", "/api/video/translate", "/api/jobs/video", "/a
     const received = Array.isArray(req.files) ? req.files : [];
     const file = received.find((f) => f.fieldname === "video") || received.find((f) => f.mimetype && f.mimetype.startsWith("video/"));
     const music = received.find((f) => f.fieldname === "backgroundMusic");
+    const videoFiles = received.filter((f) => f !== music && (f.fieldname === "video" || (f.mimetype && f.mimetype.startsWith("video/"))));
+    const totalVideoBytes = videoFiles.reduce((sum, item) => sum + Number(item.size || 0), 0);
+    if (totalVideoBytes > MAX_VIDEO_UPLOAD_BYTES) {
+      for (const item of received) fs.promises.unlink(item.path).catch(() => {});
+      return res.status(413).json({ ok: false, success: false, error: "ទំហំវីដេអូសរុបលើស " + MAX_VIDEO_UPLOAD_MB + " MB។ សូមបង្រួមឯកសារ ឬបញ្ចូលវីដេអូតិចជាងនេះ។" });
+    }
     if (!file) {
       return res.status(400).json({ ok: false, success: false, error: "សូមជ្រើសរើសឯកសារវីដេអូជាមុនសិន" });
     }
