@@ -363,10 +363,10 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
     "}",
     "Rules:",
     "- start and end must be accurate timestamps in seconds (numbers) matching when the character speaks.",
-    "- Keep Khmer translations concise enough to be spoken naturally within the segment time window.",
+    "- Translate every spoken line completely and faithfully; do not omit meaning or cut off sentences. Keep wording natural, but never sacrifice completeness merely to make it shorter.",
     "- Create a short, engaging Khmer story title based on the actual plot; do not leave videoTitle empty.",
     "- Detect ONLY Chinese-language on-screen captions, dialogue subtitles, or story text. Never mask or replace English letters, Latin words, logos, watermarks, UI icons, or unrelated background signs.",
-    "- For every Chinese text item, return its exact original characters in sourceText and its concise, natural Khmer translation in text.",
+    "- For every Chinese text item, return its exact original characters in sourceText and a complete, faithful, natural Khmer translation in text. Do not omit words or truncate the translation.",
     "- Return one onScreenText item per separate visible text line/block, with start/end seconds and normalized x,y,width,height (0.0 to 1.0) measured against the FULL video frame.",
     "- Bounding boxes must cover every stroke of the Chinese glyphs with a small safety margin; do not include faces or unrelated objects.",
     "- x,y,width,height describe the Chinese text line against the full frame. Include a little padding around the outside strokes so no Chinese fragments remain visible.",
@@ -731,7 +731,7 @@ async function createDubbedVideo(options) {
     if (safeTitle) {
       const titleFile = path.join(workDir, "khmer-video-title.txt");
       await fs.promises.writeFile(titleFile, safeTitle, "utf8");
-      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(titleFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize=h/20:borderw=2:bordercolor=black:box=1:boxcolor=black@0.55:boxborderw=12:x=(w-text_w)/2:y=h*0.035:enable='lt(t,${Math.max(6, targetDuration.toFixed(3))})'`);
+      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(titleFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize=min(32\\,h/32):borderw=2:bordercolor=black:box=1:boxcolor=black@0.55:boxborderw=12:x=(w-text_w)/2:y=h*0.035:enable='lt(t,${Math.max(6, targetDuration.toFixed(3))})'`);
     }
     for (let i = 0; i < Math.min(40, chineseScreenText.length); i++) {
       const item = chineseScreenText[i];
@@ -749,12 +749,30 @@ async function createDubbedVideo(options) {
       const boxX = `iw*${x}`, boxY = `ih*${y}`, boxW = `iw*${bw}`, boxH = `ih*${bh}`;
       const start = Math.max(0, Number(item.start) || 0), end = Math.max(start + 0.2, Number(item.end) || start + 4);
       const textFile = path.join(workDir, `khmer-screen-text-${i}.txt`);
-      await fs.promises.writeFile(textFile, String(item.text).slice(0, 240), "utf8");
+      // Preserve the complete Khmer translation and wrap it inside the OCR box.
+      const fullKhmerText = String(item.text || "").replace(/[\\r\\n]+/g, " ").replace(/\\s+/g, " ").trim();
+      const boxPixelWidth = Math.max(80, Math.round(bw * sourceDimensions.width));
+      const estimatedFontPx = Math.max(12, Math.min(28, Math.round(bh * sourceDimensions.height * 0.58)));
+      const maxCharsPerLine = Math.max(8, Math.floor(boxPixelWidth / (estimatedFontPx * 0.92)));
+      const words = fullKhmerText.split(" ");
+      const wrappedLines = [];
+      let currentLine = "";
+      for (const word of words) {
+        const candidate = currentLine ? currentLine + " " + word : word;
+        if (currentLine && candidate.length > maxCharsPerLine) {
+          wrappedLines.push(currentLine);
+          currentLine = word;
+        } else {
+          currentLine = candidate;
+        }
+      }
+      if (currentLine) wrappedLines.push(currentLine);
+      await fs.promises.writeFile(textFile, wrappedLines.join("\\n"), "utf8");
       const rect = pixelRect(x, y, bw, bh);
       // Replace the source-language box with a blurred sample from the same frame.
       blurRects.push({ ...rect, start, end });
       const textX = `w*${x}`, textY = `h*${y}`, textW = `w*${bw}`, textH = `h*${bh}`;
-      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize='max(12\\,h*${bh}*0.78)':borderw=0:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
+      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize='${estimatedFontPx}':line_spacing=2:borderw=1:bordercolor=black:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
     }
     // Burn Khmer dialogue captions into the MP4. Previously the app only generated
     // Khmer audio, so a successful dub could still have no visible Khmer subtitles.
@@ -766,7 +784,7 @@ async function createDubbedVideo(options) {
       return caption ? `${index + 1}\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\n${caption}\n` : "";
     }).filter(Boolean);
     await fs.promises.writeFile(subtitlePath, "\uFEFF" + subtitleRows.join("\n"), "utf8");
-    const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
+    const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
     const subtitleGraph = "subtitles=filename='" + escapeFilterPath(subtitlePath) + "':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'";
