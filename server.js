@@ -824,10 +824,27 @@ async function createDubbedVideo(options) {
       const start = Math.max(0, Number(seg.start) || 0);
       const end = Math.min(targetDuration, Math.max(start + 0.2, Number(seg.end) || start + 2));
       const caption = String(seg.text || "").normalize("NFC").replace(/[\u200B-\u200F\uFEFF]/g, "").replace(/[\r\n]+/g, " ").replace(/[ \t]+/g, " ").trim();
-      return caption ? `${index + 1}\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\n${caption}\n` : "";
+      // Wrap Khmer captions at word boundaries so long lines never run off the video edges.
+      const parts = typeof Intl.Segmenter === "function"
+        ? Array.from(new Intl.Segmenter("km", { granularity: "word" }).segment(caption), part => part.segment)
+        : caption.split(/(\s+)/).filter(Boolean);
+      const lines = [];
+      let line = "";
+      for (const part of parts) {
+        const candidate = line + part;
+        if (line.trim() && candidate.trim().length > 26 && !/^\s+$/.test(part)) {
+          lines.push(line.trim());
+          line = part.trimStart();
+        } else {
+          line = candidate;
+        }
+      }
+      if (line.trim()) lines.push(line.trim());
+      const wrappedCaption = lines.join("\n");
+      return wrappedCaption ? `${index + 1}\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\n${wrappedCaption}\n` : "";
     }).filter(Boolean);
     await fs.promises.writeFile(subtitlePath, "\uFEFF" + subtitleRows.join("\n"), "utf8");
-    const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
+    const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
     const subtitleGraph = "subtitles=filename='" + escapeFilterPath(subtitlePath) + "':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'";
