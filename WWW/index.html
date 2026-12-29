@@ -123,12 +123,12 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
 <section class="panel" id="panel-video">
   <h2>② បកប្រែវីដេអូ</h2>
   <p class="sub">ដាក់វីដេអូចូលម្តងเดียว៖ AI ស្តាប់សំឡេង បកប្រែជាខ្មែរ បង្កើតសំឡេង ដាក់អក្សរខ្មែរ និងព្រិលបិទអក្សរចិន រួចបង្កើត MP4 និងរក្សាទុកក្នុងទូរសព្ទដោយស្វ័យប្រវត្តិ។</p>
-  <div class="field"><label for="videoFile">ជ្រើសរើសវីដេអូពីទូរសព្ទ</label><input id="videoFile" type="file" accept="video/*" multiple><p class="note">អាចជ្រើសរើសវីដេអូវែងមួយ ឬច្រើនឯកសារ។ ពេលចុចបកប្រែ ប្រព័ន្ធនឹងប្រើប្រវែងកង់ខាងក្រោម កាត់ជាកង់ៗ បកប្រែម្តងមួយកង់តាមលំដាប់ ហើយភ្ជាប់ជា MP4 តែមួយដោយស្វ័យប្រវត្តិ។</p></div>
+  <div class="field"><label for="videoFile">ជ្រើសរើសវីដេអូពីទូរសព្ទ</label><input id="videoFile" type="file" accept="video/*" multiple><p class="note">ទំហំសរុបអតិបរមា 500 MB សម្រាប់ការងារមួយ។ អាចជ្រើសរើសវីដេអូវែងមួយ ឬច្រើនឯកសារ។ ពេលចុចបកប្រែ ប្រព័ន្ធនឹងប្រើប្រវែងកង់ខាងក្រោម កាត់ជាកង់ៗ បកប្រែម្តងមួយកង់តាមលំដាប់ ហើយភ្ជាប់ជា MP4 តែមួយដោយស្វ័យប្រវត្តិ។</p></div>
   <div class="row">
     <div class="field"><label for="sourceLanguage">ភាសាដើម</label><select id="sourceLanguage">
       <option value="auto">ស្គាល់ភាសាដោយស្វ័យប្រវត្តិ</option><option value="Chinese">🇨🇳 ចិន</option><option value="Thai">🇹🇭 ថៃ</option><option value="English">🇬🇧 អង់គ្លេស</option><option value="Vietnamese">🇻🇳 វៀតណាម</option><option value="Korean">🇰🇷 កូរ៉េ</option><option value="Japanese">🇯🇵 ជប៉ុន</option>
     </select></div>
-    <div class="field"><label for="voiceGender">សំឡេងខ្មែរ</label><select id="voiceGender"><option value="female">សំឡេងស្រី</option><option value="male">សំឡេងប្រុស</option></select></div>
+    <div class="field"><label for="voiceGender">សំឡេងខ្មែរ</label><select id="voiceGender"><option value="auto" selected>ស្វ័យប្រវត្តិ (តាមភេទតួអង្គ)</option><option value="female">សំឡេងស្រីទាំងអស់</option><option value="male">សំឡេងប្រុសទាំងអស់</option></select><p class="note">Auto៖ AI សម្គាល់សំឡេងតួប្រុស/ស្រីតាមសន្ទនានីមួយៗ។</p></div>
   </div>
   <div class="field" id="backgroundMusicPanel" style="border:1px solid #496f7a;border-radius:15px;padding:12px;margin:12px 0;background:#101d2a">
     <label style="font-weight:800">🎵 សំឡេងផ្ទៃខាងក្រោយពីទូរសព្ទ</label>
@@ -157,7 +157,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
   </div>
   <div class="divider" style="height:1px;background:#28554b;margin:22px 0"></div>
   <h3 style="font-size:16px;color:#72f1d1;margin:0 0 6px">🎞️ បកប្រែរឿងភាគច្រើនភាគ ហើយភ្ជាប់ជាវីដេអូតែមួយ</h3>
-  <p class="sub">ជ្រើសរើសវីដេអូ ១–២០ ឯកសារ។ ប្រព័ន្ធនឹងកាត់វីដេអូវែងជាកង់ៗ បកប្រែម្តងមួយកង់ រួចភ្ជាប់ជា MP4 តែមួយ។ ទំហំសរុបអតិបរមា ១ GB និងមួយភាគមិនលើស ២០០ MB។</p>
+  <p class="sub">ជ្រើសរើសវីដេអូ ១–២០ ឯកសារ។ ប្រព័ន្ធនឹងកាត់វីដេអូវែងជាកង់ៗ បកប្រែម្តងមួយកង់ រួចភ្ជាប់ជា MP4 តែមួយ។ ទំហំសរុបសម្រាប់ការងារមួយអតិបរមា 500 MB។</p>
   <div class="field"><label for="seriesFiles">ជ្រើសរើសវីដេអូសម្រាប់កាត់ជាកង់ៗ (១–២០ ឯកសារ)</label><input id="seriesFiles" type="file" accept="video/*" multiple><p class="note">អាចជ្រើសរើសវីដេអូវែង ១ ឯកសារ ឬច្រើនឯកសារ។ Server នឹងកាត់ជាកង់ៗ ហើយបកប្រែម្តងមួយកង់តាមលំដាប់ដោយស្វ័យប្រវត្តិ។</p></div>
   <div class="field"><label for="chunkSeconds">ប្រវែងកង់នីមួយៗ</label><select id="chunkSeconds"><option value="60">១ នាទី / កង់ (តូច ងាយតាមដាន)</option><option value="120">២ នាទី / កង់</option><option value="180">៣ នាទី / កង់</option><option value="300" selected>៥ នាទី / កង់ (ណែនាំ)</option><option value="600">១០ នាទី / កង់</option></select><p class="note">កង់ខ្លីជួយឱ្យការងារមួយៗតូចជាងមុន ប៉ុន្តែចំនួនកង់ច្រើនអាចធ្វើឱ្យពេលសរុបកើនឡើង។</p></div>
   <div class="status" id="seriesFileList">មិនទាន់ជ្រើសរើសភាគនៅឡើយទេ។</div>
@@ -335,8 +335,8 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
     const files=Array.from($("seriesFiles").files||[]);
     const total=files.reduce((sum,file)=>sum+file.size,0);
     if(files.length<1||files.length>20){setStatus("seriesStatus","សូមជ្រើសរើសវីដេអូពី ១ ដល់ ២០ ឯកសារ។","error");return}
-    if(files.some(file=>file.size>1024*1024*1024)){setStatus("seriesStatus","មានភាគមួយធំជាង 1024 MB។ សូមបង្រួមឯកសារនោះជាមុន។","error");return}
-    if(total>1024*1024*1024){setStatus("seriesStatus","ទំហំសរុបលើស ១ GB។ សូមបញ្ចូលភាគតិចជាងនេះ ឬបង្រួមវីដេអូ។","error");return}
+    if(files.some(file=>file.size>500*1024*1024)){setStatus("seriesStatus","មានវីដេអូមួយធំជាង 500 MB។ សូមបង្រួមឯកសារនោះជាមុន។","error");return}
+    if(total>500*1024*1024){setStatus("seriesStatus","ទំហំវីដេអូសរុបលើស 500 MB។ សូមជ្រើសរើសវីដេអូតិចជាងនេះ ឬបង្រួមឯកសារ។","error");return}
     seriesBusy=true;$("seriesStart").disabled=true;startTimer();setProgress(0,"កំពុងរៀបចំរឿងភាគ...",false);
     try{
       await ensureBackend();
