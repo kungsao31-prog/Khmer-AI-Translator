@@ -361,8 +361,14 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
     '    { "start": 0.5, "end": 4.0, "x": 0.1, "y": 0.2, "width": 0.3, "height": 0.08, "sourceText": "原文", "text": "អត្ថបទខ្មែរជំនួសអក្សរចិន" }',
     '  ]',
     "}",
+    "KHMER ORTHOGRAPHY AND SPEECH ACCURACY:",
+    "- Listen to the audio first; transcribe exact spoken meaning before translating. Do not rely on OCR captions as a substitute for speech.",
+    "- Translate every complete spoken sentence into natural, grammatical Khmer. Do not summarize, omit short words, or add unspoken words.",
+    "- Use standard Khmer Unicode spelling. Preserve all consonants, dependent vowels, independent vowels, subscripts, diacritics and final consonants. Proofread every sentence for missing vowel signs and broken syllables.",
+    "- Never split a Khmer word across subtitle segments. Keep complete words and natural phrase boundaries.",
+    "- Normalize returned Khmer text to Unicode NFC. Do not transliterate Khmer into Latin letters.",
     "Rules:",
-    "- start and end must be accurate timestamps in seconds (numbers) matching when the character speaks.",
+    "- start and end must be accurate timestamps in seconds matching actual speech.",
     "- Translate every spoken line completely and faithfully; do not omit meaning or cut off sentences. Keep wording natural, but never sacrifice completeness merely to make it shorter.",
     "- Create a short, engaging Khmer story title based on the actual plot; do not leave videoTitle empty.",
     "- Detect ONLY Chinese-language on-screen captions, dialogue subtitles, or story text. Never mask or replace English letters, Latin words, logos, watermarks, UI icons, or unrelated background signs.",
@@ -754,7 +760,7 @@ async function createDubbedVideo(options) {
       const boxPixelWidth = Math.max(80, Math.round(bw * sourceDimensions.width));
       const estimatedFontPx = Math.max(12, Math.min(28, Math.round(bh * sourceDimensions.height * 0.58)));
       const maxCharsPerLine = Math.max(8, Math.floor(boxPixelWidth / (estimatedFontPx * 0.92)));
-      const words = fullKhmerText.split(" ");
+      const words = typeof Intl.Segmenter === "function" ? [...new Intl.Segmenter("km", { granularity: "word" }).segment(fullKhmerText)].map(part => part.segment) : fullKhmerText.split(" ");
       const wrappedLines = [];
       let currentLine = "";
       for (const word of words) {
@@ -780,7 +786,7 @@ async function createDubbedVideo(options) {
     const subtitleRows = segments.map((seg, index) => {
       const start = Math.max(0, Number(seg.start) || 0);
       const end = Math.min(targetDuration, Math.max(start + 0.2, Number(seg.end) || start + 2));
-      const caption = String(seg.text || "").replace(/[\r\n]+/g, " ").trim();
+      const caption = String(seg.text || "").normalize("NFC").replace(/[\u200B-\u200F\uFEFF]/g, "").replace(/[\r\n]+/g, " ").replace(/[ \t]+/g, " ").trim();
       return caption ? `${index + 1}\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\n${caption}\n` : "";
     }).filter(Boolean);
     await fs.promises.writeFile(subtitlePath, "\uFEFF" + subtitleRows.join("\n"), "utf8");
