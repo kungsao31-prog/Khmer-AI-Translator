@@ -151,23 +151,26 @@ async function runWithConcurrency(items, concurrency, worker) {
 function splitKhmerText(text, maxLen = 170) {
   const clean = String(text || "")
     .normalize("NFC")
-    .replace(/[\\u200B-\\u200F\\uFEFF]/g, "")
-    .replace(/\\s+/g, " ")
+    .replace(/[\u200B-\u200F\uFEFF]/g, "")
+    .replace(/\s+/g, " ")
     .trim();
   if (!clean) return [];
 
-  // Segment Khmer by words first. If a single unusually long token must be
-  // divided, use grapheme clusters so dependent vowels and subscripts stay attached.
-  const wordParts = typeof Intl.Segmenter === "function"
+  const segmenterAvailable = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function";
+  const wordParts = segmenterAvailable
     ? Array.from(new Intl.Segmenter("km", { granularity: "word" }).segment(clean), part => part.segment)
-    : clean.split(/(\\s+)/).filter(Boolean);
-  const graphemes = (value) => typeof Intl.Segmenter === "function"
+    : clean.split(/(\s+)/).filter(Boolean);
+  const graphemes = (value) => segmenterAvailable
     ? Array.from(new Intl.Segmenter("km", { granularity: "grapheme" }).segment(value), part => part.segment)
-    : Array.from(value);
+    : Array.from(value).reduce((clusters, char) => {
+        if (/[\u17B6-\u17D3\u17DD\u0300-\u036F]/u.test(char) && clusters.length) clusters[clusters.length - 1] += char;
+        else clusters.push(char);
+        return clusters;
+      }, []);
 
   const safeParts = [];
   for (const part of wordParts) {
-    if (part.length <= maxLen || /^\\s+$/.test(part)) {
+    if (part.length <= maxLen || /^\s+$/.test(part)) {
       safeParts.push(part);
       continue;
     }
@@ -185,7 +188,7 @@ function splitKhmerText(text, maxLen = 170) {
   const chunks = [];
   let current = "";
   for (const part of safeParts) {
-    if (current && current.length + part.length > maxLen && !/^\\s/.test(part)) {
+    if (current && current.length + part.length > maxLen && !/^\s/.test(part)) {
       chunks.push(current.trim());
       current = part.trimStart();
     } else {
