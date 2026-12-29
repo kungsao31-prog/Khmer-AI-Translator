@@ -396,7 +396,7 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
     '  ]',
     "}",
     "KHMER ORTHOGRAPHY AND SPEECH ACCURACY:",
-    "- Return each Khmer subtitle as complete natural phrases; do not split a word or syllable between adjacent segments."
+    "- Return each Khmer subtitle as complete natural phrases; do not split a word or syllable between adjacent segments.",
     , "- Preserve every Khmer dependent vowel, subscript consonant, diacritic and final consonant; proofread each sentence against the audio."
     , "- Normalize all Khmer text to Unicode NFC before returning JSON."
     "- Listen to the audio first; transcribe exact spoken meaning before translating. Do not rely on OCR captions as a substitute for speech.",
