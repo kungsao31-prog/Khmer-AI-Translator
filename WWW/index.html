@@ -345,7 +345,6 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
       appendBackgroundMusic(form);
       form.append("sourceLanguage",$("sourceLanguage").value);
       form.append("gender",$("voiceGender").value);
-      form.append("sourceLanguage",$("sourceLanguage").value);
       if($("maskEnabled").checked)form.append("manualMask",JSON.stringify(maskRect));
       form.append("chunkSeconds",$("chunkSeconds").value);
       setStatus("seriesStatus","កំពុងផ្ទុក "+files.length+" ភាគទៅ Backend...");
