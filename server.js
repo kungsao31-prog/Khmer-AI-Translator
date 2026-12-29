@@ -1091,7 +1091,10 @@ app.post(["/api/translate-video", "/api/video/translate", "/api/jobs/video", "/a
     if (music) {
       if (!String(music.mimetype || "").startsWith("audio/")) { fs.promises.unlink(music.path).catch(() => {}); return res.status(400).json({ error: "ឯកសារផ្ទៃខាងក្រោយត្រូវជាឯកសារសំឡេង" }); }
       job.backgroundMusic = music.path;
-      job.backgroundMusicVolume = Math.max(0, Math.min(0.35, Number(req.body?.backgroundMusicVolume) || 0.12));
+      const requestedMusicVolume = Number(req.body?.backgroundMusicVolume);
+      job.backgroundMusicVolume = Number.isFinite(requestedMusicVolume)
+        ? Math.max(0, Math.min(0.35, requestedMusicVolume))
+        : 0.12;
     }
     processVideoJob(job).catch(() => {});
     res.status(202).json({
@@ -1134,7 +1137,10 @@ app.post(["/api/series/jobs", "/api/translate-series", "/api/batch-video", "/api
     if (music) {
       if (!String(music.mimetype || "").startsWith("audio/")) { fs.promises.unlink(music.path).catch(() => {}); return res.status(400).json({ error: "ឯកសារផ្ទៃខាងក្រោយត្រូវជាឯកសារសំឡេង" }); }
       job.backgroundMusic = music.path;
-      job.backgroundMusicVolume = Math.max(0, Math.min(0.35, Number(req.body?.backgroundMusicVolume) || 0.12));
+      const requestedMusicVolume = Number(req.body?.backgroundMusicVolume);
+      job.backgroundMusicVolume = Number.isFinite(requestedMusicVolume)
+        ? Math.max(0, Math.min(0.35, requestedMusicVolume))
+        : 0.12;
     }
     try {
       const mask = req.body?.manualMask ? JSON.parse(req.body.manualMask) : null;
