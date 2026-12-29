@@ -964,7 +964,10 @@ async function processChunkPipeline(job, chunkPaths) {
 }
 async function addBackgroundMusicToVideo(inputPath, musicPath, outputPath, volume = 0.12) {
   if (!musicPath || !fs.existsSync(musicPath)) return inputPath;
-  const level = Math.max(0, Math.min(0.35, Number(volume) || 0.12));
+  const requestedLevel = Number(volume);
+  const level = Number.isFinite(requestedLevel)
+    ? Math.max(0, Math.min(0.35, requestedLevel))
+    : 0.12;
   const filters = `[0:a:0]volume=1.0[voice];[1:a:0]volume=${level.toFixed(3)}[music];[voice][music]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95,aresample=44100[a]`;
   await runFfmpeg([
     "-y", "-threads", "1", "-i", inputPath, "-stream_loop", "-1", "-i", musicPath,
