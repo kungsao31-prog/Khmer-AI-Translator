@@ -94,6 +94,32 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
  .top{padding:10px 12px}
 }
 
+
+/* UX refresh: job cards, persistent preview, tracker and Khmer form controls */
+.job-card{border:1px solid #3c6e70;border-radius:20px;padding:14px;margin:14px 0;background:linear-gradient(145deg,#1b2b33,#101c27);box-shadow:0 12px 28px #0004}
+.job-card h3{margin:0 0 7px;color:#7cf3e4;font-size:16px}
+.job-card .sub{margin-bottom:10px}
+.preview-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 7px}
+.preview-toggle{width:auto;margin:0;padding:7px 12px;border-radius:12px;background:#183943;border:1px solid #38c9d2}
+.preview-sticky{position:sticky;top:8px;z-index:12;padding:7px;border:1px solid #386d76;border-radius:22px;background:#101b27ee;backdrop-filter:blur(12px);box-shadow:0 8px 24px #0007}
+.preview-sticky.collapsed .video-wrap{display:none}
+.blur-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.blur-value{background:#0c1b25;border:1px solid #345969;border-radius:11px;padding:8px;color:#7cefe1;font-size:12px;text-align:center}
+.blur-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}
+.blur-presets button{margin:0;width:100%;font-size:12px;padding:8px}
+.tracker{border:1px solid #3b7480;background:linear-gradient(145deg,#102b35,#111d2a);border-radius:18px;padding:13px;margin-top:12px}
+.tracker-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tracker-pct{font-size:24px;font-weight:900;color:#65f2e2}
+.tracker-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.tracker-meta>div{background:#0a1a25;border:1px solid #294c5b;border-radius:10px;padding:8px;font-size:11px;overflow-wrap:anywhere}
+.chunk-list{display:grid;gap:6px;margin-top:9px}
+.chunk-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;background:#0c1b25;border:1px solid #294c5b;font-size:12px}
+.chunk-state{color:#8debd9;font-weight:700}
+.file-validation{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}
+.file-validation span{border:1px solid #3b7480;background:#0d2630;color:#b9fff0;border-radius:999px;padding:5px 9px;font-size:11px}
+.cloud-notice{padding:11px 12px;border-radius:13px;background:#10352f;border:1px solid #267b68;color:#c7fff0;font-size:12px;margin-top:10px}
+@media(max-width:520px){.job-card{padding:11px}.tracker-meta{grid-template-columns:1fr 1fr}.blur-grid{gap:6px}}
+
 </style>
 </head>
 <body>
@@ -125,8 +151,9 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
 
 <section class="panel" id="panel-video">
   <h2>② បកប្រែវីដេអូ</h2>
-  <p class="sub">ដាក់វីដេអូចូលម្តងเดียว៖ AI ស្តាប់សំឡេង បកប្រែជាខ្មែរ បង្កើតសំឡេង ដាក់អក្សរខ្មែរ និងព្រិលបិទអក្សរចិន រួចបង្កើត MP4 និងរក្សាទុកក្នុងទូរសព្ទដោយស្វ័យប្រវត្តិ។</p>
-  <div class="field"><label for="videoFile">ជ្រើសរើសវីដេអូពីទូរសព្ទ</label><input id="videoFile" type="file" accept="video/*" multiple><p class="note">ទំហំសរុបអតិបរមា 500 MB សម្រាប់ការងារមួយ។ អាចជ្រើសរើសវីដេអូវែងមួយ ឬច្រើនឯកសារ។ ពេលចុចបកប្រែ ប្រព័ន្ធនឹងប្រើប្រវែងកង់ខាងក្រោម កាត់ជាកង់ៗ បកប្រែម្តងមួយកង់តាមលំដាប់ ហើយភ្ជាប់ជា MP4 តែមួយដោយស្វ័យប្រវត្តិ។</p></div>
+  <div class="job-card"><h3>🎬 បកប្រែវីដេអូតែមួយ</h3><p class="sub">ជ្រើសរើសឯកសារតែមួយ រួចបកប្រែ និងបង្កើត MP4។</p>
+  <p class="sub">ដាក់វីដេអូចូលម្តងមួយ៖ AI ស្តាប់សំឡេង បកប្រែជាខ្មែរ បង្កើតសំឡេង ដាក់អក្សរខ្មែរ និងព្រិលបិទអក្សរចិន រួចបង្កើត MP4 និងរក្សាទុកក្នុងទូរសព្ទដោយស្វ័យប្រវត្តិ។</p>
+  <div class="field"><label for="videoFile">ជ្រើសរើសវីដេអូមួយពីទូរសព្ទ</label><input id="videoFile" type="file" accept="video/*"><p class="note">ទំហំសរុបអតិបរមា 500 MB សម្រាប់ការងារមួយ។ អាចជ្រើសរើសវីដេអូវែងមួយ ឬច្រើនឯកសារ។ ពេលចុចបកប្រែ ប្រព័ន្ធនឹងប្រើប្រវែងកង់ខាងក្រោម កាត់ជាកង់ៗ បកប្រែម្តងមួយកង់តាមលំដាប់ ហើយភ្ជាប់ជា MP4 តែមួយដោយស្វ័យប្រវត្តិ។</p></div>
   <div class="row">
     <div class="field"><label for="sourceLanguage">ភាសាដើម</label><select id="sourceLanguage">
       <option value="auto">ស្គាល់ភាសាដោយស្វ័យប្រវត្តិ</option><option value="Chinese">🇨🇳 ចិន</option><option value="Thai">🇹🇭 ថៃ</option><option value="English">🇬🇧 អង់គ្លេស</option><option value="Vietnamese">🇻🇳 វៀតណាម</option><option value="Korean">🇰🇷 កូរ៉េ</option><option value="Japanese">🇯🇵 ជប៉ុន</option>
@@ -142,7 +169,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
     <p class="note">សំឡេង AI និយាយខ្មែរនៅតែជាសំឡេងសំខាន់។ បើកភ្លេងនឹងលាយនៅកម្រិតទាបក្រោមសំឡេងនិយាយ។ បើមិនបើក នឹងមិនបញ្ចូលភ្លេងទេ។</p>
     <div class="status" id="backgroundMusicStatus">មិនទាន់ជ្រើសរើសសំឡេងផ្ទៃខាងក្រោយទេ។</div>
   </div>
-  <div class="video-wrap" id="originalWrap"><video id="originalVideo" controls playsinline></video><div class="preview-placeholder" id="previewPlaceholder">9:16 Video Preview<br>ជ្រើសរើសវីដេអូ ដើម្បីមើល Preview</div><div class="subtitle" id="subtitlePreview"></div><div id="manualBlurMask" aria-label="អូសផ្ទាំងព្រិល"><span class="resize-handle nw" data-resize="nw"></span><span class="resize-handle ne" data-resize="ne"></span><span class="resize-handle sw" data-resize="sw"></span><span class="resize-handle se" data-resize="se"></span></div></div>
+  <div class="preview-heading"><strong>🎞️ 9:16 Video Preview</strong><button type="button" class="preview-toggle" id="previewToggle">បង្រួម Preview</button></div><div class="preview-sticky" id="previewSticky"><div class="video-wrap" id="originalWrap"><video id="originalVideo" controls playsinline></video><div class="preview-placeholder" id="previewPlaceholder">9:16 Video Preview<br>ជ្រើសរើសវីដេអូ ដើម្បីមើល Preview</div><div class="subtitle" id="subtitlePreview"></div><div id="manualBlurMask" aria-label="អូសផ្ទាំងព្រិល"><span class="resize-handle nw" data-resize="nw"></span><span class="resize-handle ne" data-resize="ne"></span><span class="resize-handle sw" data-resize="sw"></span><span class="resize-handle se" data-resize="se"></span></div></div>
   <div class="field" style="margin-top:10px">
     <label>🟦 ផ្ទាំងព្រិលបិទអក្សរ — អូសដាក់ទីតាំងដោយម្រាមដៃ</label>
     <div class="row"><label><input id="maskEnabled" type="checkbox" checked> បើកផ្ទាំងព្រិលដោយដៃ</label><label>ទំហំ <input id="maskSize" type="range" min="8" max="60" value="22"></label></div>
@@ -158,15 +185,15 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
     <button class="btn alt" id="downloadSrt">⬇ ទាញយកចំណងជើងរង SRT</button>
     <button class="btn" id="createDub">🎬 បង្កើតវីដេអូបញ្ចូលសំឡេងខ្មែរ</button>
   </div>
-  <div class="divider" style="height:1px;background:#28554b;margin:22px 0"></div>
-  <h3 style="font-size:16px;color:#72f1d1;margin:0 0 6px">🎞️ បកប្រែរឿងភាគច្រើនភាគ ហើយភ្ជាប់ជាវីដេអូតែមួយ</h3>
+  </div>
+  <div class="job-card"><h3>🎞️ Multi-Episode Batch & Merge</h3><p class="sub">ជ្រើសរើសពី ១–២០ ឯកសារ រួចភ្ជាប់ជាវីដេអូ MP4 តែមួយ។</p>
   <p class="sub">ជ្រើសរើសវីដេអូ ១–២០ ឯកសារ។ ប្រព័ន្ធនឹងកាត់វីដេអូវែងជាកង់ៗ បកប្រែម្តងមួយកង់ រួចភ្ជាប់ជា MP4 តែមួយ។ ទំហំសរុបសម្រាប់ការងារមួយអតិបរមា 500 MB។</p>
   <div class="field"><label for="seriesFiles">ជ្រើសរើសវីដេអូសម្រាប់កាត់ជាកង់ៗ (១–២០ ឯកសារ)</label><input id="seriesFiles" type="file" accept="video/*" multiple><p class="note">អាចជ្រើសរើសវីដេអូវែង ១ ឯកសារ ឬច្រើនឯកសារ។ Server នឹងកាត់ជាកង់ៗ ហើយបកប្រែម្តងមួយកង់តាមលំដាប់ដោយស្វ័យប្រវត្តិ។</p></div>
   <div class="field"><label for="chunkSeconds">ប្រវែងកង់នីមួយៗ</label><select id="chunkSeconds"><option value="60">១ នាទី / កង់ (តូច ងាយតាមដាន)</option><option value="120">២ នាទី / កង់</option><option value="180">៣ នាទី / កង់</option><option value="300" selected>៥ នាទី / កង់ (ណែនាំ)</option><option value="600">១០ នាទី / កង់</option></select><p class="note">កង់ខ្លីជួយឱ្យការងារមួយៗតូចជាងមុន ប៉ុន្តែចំនួនកង់ច្រើនអាចធ្វើឱ្យពេលសរុបកើនឡើង។</p></div>
-  <div class="status" id="seriesFileList">មិនទាន់ជ្រើសរើសភាគនៅឡើយទេ។</div>
+  <div class="file-validation"><span id="batchCountBadge">ឯកសារ៖ 0/20</span><span id="batchSizeBadge">ទំហំ៖ 0 / 500 MB</span><span id="batchValidationBadge">មិនទាន់ជ្រើសរើស</span></div><div class="status" id="seriesFileList">មិនទាន់ជ្រើសរើសភាគនៅឡើយទេ។</div>
   <button class="btn" id="seriesStart">🎬 បកប្រែគ្រប់ភាគ និងភ្ជាប់ជា MP4 តែមួយ</button>
   <button class="btn alt" id="resumeSeries" type="button">▶ បន្តការងារបកប្រែដែលបានរក្សាទុក</button>
-  <div class="status" id="seriesStatus" role="status">សូមជ្រើសរើសវីដេអូ ១–២០ ឯកសារ កំណត់ប្រវែងកង់ រួចចុចប៊ូតុងខាងលើ។ កុំបិទកម្មវិធីរហូតដល់បញ្ចប់។</div>
+  <div class="status" id="seriesStatus" role="status">សូមជ្រើសរើសវីដេអូ ១–២០ ឯកសារ ហើយចាប់ផ្តើមការងារ។</div><div class="cloud-notice">☁️ ការបកប្រែដំណើរការលើ Render Cloud តាម Job ID។ ការបិទកម្មវិធីមិនបោះបង់ការងារនៅ Server ទេ។ អ្នកអាចត្រឡប់មកពិនិត្យវឌ្ឍនភាព ឬបន្តការងារដែលបានរក្សាទុក។</div><div class="tracker" id="jobTracker"><div class="tracker-head"><strong>ស្ថានភាពការងារ</strong><span class="tracker-pct" id="trackerPercent">0%</span></div><div class="progress"><i id="trackerProgress" style="width:0%"></i></div><div class="tracker-meta"><div>ជំហាន៖ <strong id="trackerStage">រង់ចាំ</strong></div><div>ETA៖ <strong id="trackerEta">—</strong></div><div style="grid-column:1/-1">Job ID៖ <strong id="trackerJobId">មិនទាន់មាន</strong></div></div><div class="chunk-list" id="chunkList"><div class="chunk-row">មិនទាន់មានកង់សម្រាប់បង្ហាញទេ</div></div></div>
   <div id="dubResult" class="hidden">
     <div class="status good" id="dubStatus">វីដេអូបកប្រែរួចរាល់។</div>
     <div class="result-video"><video id="dubPlayer" controls playsinline></video></div>
@@ -527,7 +554,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
             }
             if(Date.now()-started>3*60*60*1000){reject(new Error("ការបកប្រែចំណាយពេលលើស 3 ម៉ោង។ សូមពិនិត្យសេវាកម្ម Backend។"));return}
             setProgress(18,"AI កំពុងធ្វើការ · "+(job.stage||"processing"),true);
-            setStatus("videoStatus","AI កំពុងបកប្រែសំឡេងខ្មែរ។ សូមកុំបិទទំព័រ...");
+            setStatus("videoStatus","AI កំពុងបកប្រែសំឡេងខ្មែរ។ សូមការងារកំពុងដំណើរការលើ Render Cloud។ អ្នកអាចត្រឡប់មកពិនិត្យ Job ID វិញបាន...");
             setTimeout(poll,4000);
           }catch(error){
             failures++;
