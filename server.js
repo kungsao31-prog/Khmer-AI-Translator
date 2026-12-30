@@ -901,7 +901,7 @@ async function createDubbedVideo(options) {
       let line = "";
       for (const part of parts) {
         const candidate = line + part;
-        if (line.trim() && Array.from(candidate).length > 30 && !/^\\s+$/.test(part)) {
+        if (line.trim() && Array.from(candidate).length > 30 && !/^\s+$/.test(part)) {
           lines.push(line.trim());
           line = part.trimStart();
         } else {
@@ -948,7 +948,7 @@ async function createDubbedVideo(options) {
       }
       if (captionLine.trim()) captionLines.push(captionLine.trim());
       const captionFile = path.join(workDir, `khmer-dialogue-${String(i).padStart(4, "0")}.txt`);
-      await fs.promises.writeFile(captionFile, captionLines.join("\\n"), "utf8");
+      await fs.promises.writeFile(captionFile, captionLines.join("\n"), "utf8");
       const start = Math.max(0, Number(seg.start) || 0);
       const end = Math.min(targetDuration, Math.max(start + 0.12, Number(seg.end) || start + 2));
       dialogueFilters.push(
