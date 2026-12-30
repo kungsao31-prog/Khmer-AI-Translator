@@ -6,6 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-pip \
     fontconfig \
     fonts-noto-core \
+    fonts-khmeros-core \
     fonts-noto-extra \
     libass9 \
     libharfbuzz0b \
