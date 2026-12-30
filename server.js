@@ -120,6 +120,17 @@ const upload = multer({
   limits: { fileSize: MAX_VIDEO_UPLOAD_BYTES, files: 21 }
 });
 
+// Normalize Khmer Unicode and remove dotted-circle placeholders that break vowel/subscript rendering.
+function normalizeKhmerText(value) {
+  return String(value || "")
+    .normalize("NFC")
+    .replace(/[\\u200B-\\u200F\\uFEFF]/g, "")
+    .replace(/\\u25CC(?=[\\u17B6-\\u17D3\\u17DD])/g, "")
+    .replace(/[\\r\\n]+/g, " ")
+    .replace(/[ \\t]+/g, " ")
+    .trim();
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -784,7 +795,7 @@ async function createDubbedVideo(options) {
       blurRects.push({ ...rect, start: 0, end: targetDuration });
     }
     const fontFile = "/usr/share/fonts/truetype/noto/NotoSansKhmer-Regular.ttf";
-    const safeTitle = String(videoTitle || "").trim().slice(0, 100);
+    const safeTitle = normalizeKhmerText(videoTitle).slice(0, 100);
     const escapeFilterPath = (value) => String(value).replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
     if (safeTitle) {
       const titleFile = path.join(workDir, "khmer-video-title.txt");
@@ -808,7 +819,7 @@ async function createDubbedVideo(options) {
       const start = Math.max(0, Number(item.start) || 0), end = Math.max(start + 0.2, Number(item.end) || start + 4);
       const textFile = path.join(workDir, `khmer-screen-text-${i}.txt`);
       // Preserve the complete Khmer translation and wrap it inside the OCR box.
-      const fullKhmerText = String(item.text || "").replace(/[\\r\\n]+/g, " ").replace(/\\s+/g, " ").trim();
+      const fullKhmerText = normalizeKhmerText(item.text);
       const boxPixelWidth = Math.max(80, Math.round(bw * sourceDimensions.width));
       const estimatedFontPx = Math.max(12, Math.min(28, Math.round(bh * sourceDimensions.height * 0.58)));
       const maxCharsPerLine = Math.max(8, Math.floor(boxPixelWidth / (estimatedFontPx * 0.92)));
