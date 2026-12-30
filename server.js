@@ -6,17 +6,13 @@ const multer = require("multer");
 const { randomUUID } = require("crypto");
 const { spawn, spawnSync } = require("child_process");
 function resolveKhmerFont() {
-  const candidates = [
-    "Noto Sans Khmer",
-    "Khmer OS",
-    "Khmer OS System"
-  ];
-  for (const family of candidates) {
-    const result = spawnSync("fc-match", ["-f", "%{file}", family], { encoding: "utf8" });
-    const fontPath = String(result.stdout || "").trim();
-    if (result.status === 0 && fontPath && fs.existsSync(fontPath)) {
-      console.log("[KhmerFont] Using", family, "=>", fontPath);
-      return { family, file: fontPath, dir: path.dirname(fontPath) };
+  const candidates = ["Noto Sans Khmer", "Khmer OS", "Khmer OS System"];
+  for (const requestedFamily of candidates) {
+    const result = spawnSync("fc-match", ["-f", "%{family}|%{file}", requestedFamily], { encoding: "utf8" });
+    const [matchedFamily, fontPath] = String(result.stdout || "").trim().split("|");
+    if (result.status === 0 && matchedFamily && fontPath && fs.existsSync(fontPath)) {
+      console.log("[KhmerFont] Requested", requestedFamily, "matched", matchedFamily, "=>", fontPath);
+      return { family: matchedFamily.split(",")[0].trim(), file: fontPath, dir: path.dirname(fontPath) };
     }
   }
   throw new Error("មិនអាចរកឃើញ Font ខ្មែរដែលបានដំឡើងទេ (Noto Sans Khmer / Khmer OS)");
@@ -892,7 +888,7 @@ async function createDubbedVideo(options) {
     const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=${khmerFont.family},FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
-    const subtitleGraph = "subtitles=filename='" + escapeFilterPath(subtitlePath) + "':fontsdir=${escapeFilterPath(khmerFont.dir)}:charenc=UTF-8:force_style='FontName=${khmerFont.family},FontSize=16,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=70'";
+    const subtitleGraph = `subtitles=filename='${escapeFilterPath(subtitlePath)}':fontsdir='${escapeFilterPath(khmerFont.dir)}':charenc=UTF-8:force_style='FontName=${khmerFont.family},FontSize=16,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=70'`;
     const graphParts = [];
     let currentVideo = "[0:v]";
     for (let i = 0; i < blurRects.length; i++) {
