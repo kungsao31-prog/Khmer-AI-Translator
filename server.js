@@ -783,7 +783,7 @@ async function createDubbedVideo(options) {
       // Blur only the selected patch and overlay it on the original frame; never paint black.
       blurRects.push({ ...rect, start: 0, end: targetDuration });
     }
-    const fontFile = "/usr/share/fonts/truetype/khmeros/KhmerOS.ttf";
+    const fontFile = "/usr/share/fonts/truetype/noto/NotoSansKhmer-Regular.ttf";
     const safeTitle = String(videoTitle || "").trim().slice(0, 100);
     const escapeFilterPath = (value) => String(value).replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
     if (safeTitle) {
@@ -862,7 +862,7 @@ async function createDubbedVideo(options) {
     const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
-    const subtitleGraph = "subtitles=filename='" + escapeFilterPath(subtitlePath) + "':fontsdir=/usr/share/fonts/truetype/khmeros:charenc=UTF-8:force_style='FontName=Khmer OS,FontSize=13,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=70'";
+    const subtitleGraph = "subtitles=filename='" + escapeFilterPath(subtitlePath) + "':fontsdir=/usr/share/fonts/truetype/noto:charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=16,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=70'";
     const graphParts = [];
     let currentVideo = "[0:v]";
     for (let i = 0; i < blurRects.length; i++) {
