@@ -925,51 +925,72 @@ async function createDubbedVideo(options) {
     }
     console.log("[KhmerSRT] Ready:", subtitlePath, "bytes=", subtitleStat.size, "captions=", subtitleRows.length);
 
-    // Render dialogue captions with FFmpeg drawtext using the exact font file.
-    // This avoids libass/fontconfig fallback to a font that lacks Khmer glyphs.
-    const dialogueFilters = [];
-    for (let i = 0; i < uniqueSegments.length; i++) {
-      const seg = uniqueSegments[i];
+    // Render dialogue captions through libass (HarfBuzz/FriBidi shaping).
+    // FFmpeg drawtext can clip or mis-position Khmer dependent vowels and coeng marks
+    // on some builds even when text_shaping=1; libass handles Khmer clusters reliably.
+    const assPath = path.join(workDir, "khmer-dialogue.ass");
+    const toAssTime = (seconds) => {
+      const cs = Math.max(0, Math.round(Number(seconds || 0) * 100));
+      const hh = Math.floor(cs / 360000);
+      const mm = Math.floor((cs % 360000) / 6000);
+      const ss = Math.floor((cs % 6000) / 100);
+      const cc = cs % 100;
+      return `${hh}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}.${String(cc).padStart(2, "0")}`;
+    };
+    const assEscape = (value) => String(value || "")
+      .replace(/\\/g, "／")
+      .replace(/[{}]/g, "")
+      .replace(/[\\r\\n]+/g, " ")
+      .trim();
+    const wrapKhmerCaption = (value, maxClusters = 30) => {
+      const clean = normalizeKhmerText(value);
+      const words = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+        ? Array.from(new Intl.Segmenter("km", { granularity: "word" }).segment(clean), part => part.segment)
+        : clean.split(/(\\s+)/);
+      const lines = [];
+      let line = "";
+      const count = (s) => Array.from(typeof Intl !== "undefined" && Intl.Segmenter
+        ? new Intl.Segmenter("km", { granularity: "grapheme" }).segment(s)
+        : s).length;
+      for (const word of words) {
+        const candidate = line + word;
+        if (line.trim() && count(candidate) > maxClusters) {
+          lines.push(line.trim());
+          line = word.trimStart();
+        } else {
+          line = candidate;
+        }
+      }
+      if (line.trim()) lines.push(line.trim());
+      return lines.join("\\N");
+    };
+    const assRows = [
+      "[Script Info]",
+      "ScriptType: v4.00+",
+      "PlayResX: 720",
+      "PlayResY: 1280",
+      "WrapStyle: 2",
+      "ScaledBorderAndShadow: yes",
+      "",
+      "[V4+ Styles]",
+      "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+      "Style: KhmerDialogue,Noto Sans Khmer,40,&H00FFFFFF,&H000000FF,&H00101010,&H80000000,0,0,0,0,100,100,0,0,1,2.5,1,2,34,34,58,1",
+      "",
+      "[Events]",
+      "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
+    ];
+    for (const seg of uniqueSegments) {
       const caption = normalizeKhmerText(seg.text);
       if (!caption) continue;
-      // Keep Khmer base consonants, vowels, diacritics and coeng sequences together.
-      // Wrap only between Unicode grapheme clusters, never individual code points.
-      const graphemes = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
-        ? Array.from(new Intl.Segmenter("km", { granularity: "grapheme" }).segment(caption), part => part.segment)
-        : [caption];
-      const captionLines = [];
-      let captionLine = "";
-      let clusterCount = 0;
-      for (const cluster of graphemes) {
-        if (cluster === "\n") {
-          if (captionLine.trim()) captionLines.push(captionLine.trim());
-          captionLine = "";
-          clusterCount = 0;
-          continue;
-        }
-        if (clusterCount >= 26 && /^\s+$/.test(cluster)) {
-          if (captionLine.trim()) captionLines.push(captionLine.trim());
-          captionLine = "";
-          clusterCount = 0;
-          continue;
-        }
-        if (clusterCount >= 30) {
-          if (captionLine.trim()) captionLines.push(captionLine.trim());
-          captionLine = "";
-          clusterCount = 0;
-        }
-        captionLine += cluster;
-        if (!/^\s+$/.test(cluster)) clusterCount++;
-      }
-      if (captionLine.trim()) captionLines.push(captionLine.trim());
-      const captionFile = path.join(workDir, `khmer-dialogue-${String(i).padStart(4, "0")}.txt`);
-      await fs.promises.writeFile(captionFile, captionLines.join("\n"), "utf8");
       const start = Math.max(0, Number(seg.start) || 0);
       const end = Math.min(targetDuration, Math.max(start + 0.12, Number(seg.end) || start + 2));
-      dialogueFilters.push(
-        `drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(captionFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize=min(42\\,h/27):line_spacing=5:borderw=3:bordercolor=black:shadowx=1:shadowy=1:x=(w-text_w)/2:y=h-text_h-h*0.055:enable='between(t\\,${start.toFixed(3)}\\,${end.toFixed(3)})'`
-      );
+      const wrapped = assEscape(wrapKhmerCaption(caption, 30));
+      assRows.push(`Dialogue: 0,${toAssTime(start)},${toAssTime(end)},KhmerDialogue,,0,0,0,,${wrapped}`);
     }
+    await fs.promises.writeFile(assPath, assRows.join("\\n") + "\\n", "utf8");
+    const escapedAssPath = escapeFilterPath(assPath);
+    const escapedFontDir = escapeFilterPath(khmerFont.dir);
+    const dialogueAssFilter = `,ass=filename='${escapedAssPath}':fontsdir='${escapedFontDir}'`;
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
     const graphParts = [];
@@ -987,8 +1008,8 @@ async function createDubbedVideo(options) {
       graphParts.push("[" + base + "][" + blurred + "]overlay=x=" + r.x + ":y=" + r.y + timed + "[" + next + "]");
       currentVideo = "[" + next + "]";
     }
-    const finalFilters = videoFilters.concat(dialogueFilters).join(",");
-    graphParts.push(currentVideo + finalFilters + "[vout]");
+    const finalFilters = videoFilters.join(",");
+    graphParts.push(currentVideo + (finalFilters ? finalFilters : "") + dialogueAssFilter + "[vout]");
     muxArgs.push("-filter_complex", graphParts.join(";"), "-map", "[vout]", "-map", "1:a:0", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-pix_fmt", "yuv420p", "-threads", "1", "-c:a", "copy", "-t", durStr, "-movflags", "+faststart", outputPath);
     await runFfmpeg(muxArgs, 15 * 60 * 1000);
 
