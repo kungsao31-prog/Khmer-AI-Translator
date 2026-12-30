@@ -940,13 +940,13 @@ async function createDubbedVideo(options) {
     const assEscape = (value) => String(value || "")
       .replace(/\\/g, "／")
       .replace(/[{}]/g, "")
-      .replace(/[\\r\\n]+/g, " ")
+      .replace(/[\r\n]+/g, " ")
       .trim();
     const wrapKhmerCaption = (value, maxClusters = 30) => {
       const clean = normalizeKhmerText(value);
       const words = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
         ? Array.from(new Intl.Segmenter("km", { granularity: "word" }).segment(clean), part => part.segment)
-        : clean.split(/(\\s+)/);
+        : clean.split(/(\s+)/);
       const lines = [];
       let line = "";
       const count = (s) => Array.from(typeof Intl !== "undefined" && Intl.Segmenter
@@ -987,7 +987,7 @@ async function createDubbedVideo(options) {
       const wrapped = assEscape(wrapKhmerCaption(caption, 30));
       assRows.push(`Dialogue: 0,${toAssTime(start)},${toAssTime(end)},KhmerDialogue,,0,0,0,,${wrapped}`);
     }
-    await fs.promises.writeFile(assPath, assRows.join("\\n") + "\\n", "utf8");
+    await fs.promises.writeFile(assPath, assRows.join("\n") + "\n", "utf8");
     const escapedAssPath = escapeFilterPath(assPath);
     const escapedFontDir = escapeFilterPath(khmerFont.dir);
     const dialogueAssFilter = `,ass=filename='${escapedAssPath}':fontsdir='${escapedFontDir}'`;
