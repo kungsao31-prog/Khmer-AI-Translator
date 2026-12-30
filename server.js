@@ -984,7 +984,8 @@ async function createDubbedVideo(options) {
       if (!caption) continue;
       const start = Math.max(0, Number(seg.start) || 0);
       const end = Math.min(targetDuration, Math.max(start + 0.12, Number(seg.end) || start + 2));
-      const wrapped = assEscape(wrapKhmerCaption(caption, 30));
+      const safeCaption = assEscape(caption);
+      const wrapped = wrapKhmerCaption(safeCaption, 30);
       assRows.push(`Dialogue: 0,${toAssTime(start)},${toAssTime(end)},KhmerDialogue,,0,0,0,,${wrapped}`);
     }
     await fs.promises.writeFile(assPath, assRows.join("\n") + "\n", "utf8");
