@@ -717,17 +717,12 @@ async function createDubbedVideo(options) {
       targetDuration = maxSegEnd + 1;
     }
 
-    if (onProgress) onProgress(50, "កំពុងបង្កើតសំឡេងខ្មែរតួប្រុស និងតួស្រី...");
+    if (onProgress) onProgress(50, "កំពុងបង្កើតសំឡេងខ្មែរធម្មជាតិតែមួយ...");
     await runWithConcurrency(segments, TTS_CONCURRENCY, async (segment, index) => {
       const audioPath = path.join(workDir, `speech-${String(index).padStart(5, "0")}.mp3`);
-      // Accept both frontend values ("female") and the explicit backend alias.
-      // "female" must force every segment to the female Khmer voice, not fall
-      // through to the AI-detected speaker gender.
-      const segmentVoice = voice === "male"
-        ? "male"
-        : (voice === "female" || voice === "female_only")
-          ? "female"
-          : (segment.speaker === "male" ? "male" : "female");
+      // Use one consistent natural Khmer female voice for every dialogue line.
+      // Never switch by detected speaker gender: that caused mixed male/female dubbing.
+      const segmentVoice = "female";
       await createKhmerSpeech(segment.text, audioPath, segmentVoice);
       audioFiles[index] = audioPath;
     });
@@ -888,7 +883,7 @@ async function createDubbedVideo(options) {
     const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=${khmerFont.family},FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
-    const subtitleGraph = `subtitles=filename='${escapeFilterPath(subtitlePath)}':fontsdir='${escapeFilterPath(khmerFont.dir)}':charenc=UTF-8:force_style='FontName=${khmerFont.family},FontSize=12,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=1,Shadow=0,Alignment=2,MarginV=24'`;
+    const subtitleGraph = `subtitles=filename='${escapeFilterPath(subtitlePath)}':fontsdir='${escapeFilterPath(khmerFont.dir)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=42'`;
     const graphParts = [];
     let currentVideo = "[0:v]";
     for (let i = 0; i < blurRects.length; i++) {
