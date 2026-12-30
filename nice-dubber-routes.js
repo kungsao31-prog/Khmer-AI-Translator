@@ -164,7 +164,7 @@ router.post('/nd-api/dub', upload.single('video'), async (req, res) => {
       blurHeightMode: req.body.blurHeightMode || 'auto',
       burnSub: req.body.burnSub !== 'false',
       subFontSize: parseInt(req.body.subFontSize || '30', 10),
-      voiceMode: req.body.voiceMode || 'dual',
+      voiceMode: 'female',
       speedFactor: req.body.speedFactor || '1.0',
       apiKeys: parsedKeys,
       model: sanitizeModel(req.body.model),
@@ -291,7 +291,7 @@ async function mergeAudioClipsLowRam(workDir, ttsClips, origAudioPath) {
     const args = ['-y', '-threads', '1', '-i', currentMerged];
     batch.forEach(c => args.push('-i', c.path));
 
-    let filter = i === 0 ? `[0:a]aresample=24000,volume=0.05[base];` : `[0:a]aresample=24000,volume=1.0[base];`;
+    let filter = `[0:a]aresample=24000,volume=0.0[base];`;
     const labels = ['[base]'];
 
     batch.forEach((c, idx) => {
@@ -384,7 +384,7 @@ async function runDubJob(dubId, inputPath, config) {
 
         const startSec = (+timeMatch[1]) * 3600 + (+timeMatch[2]) * 60 + (+timeMatch[3]) + (+timeMatch[4]) / 1000;
         const rawLine = lines.slice(2).join(' ');
-        const isMale = config.voiceMode === 'male' || (config.voiceMode === 'dual' && rawLine.includes('[M]'));
+        const isMale = false; // One consistent natural Khmer female voice for every line.
         const clipPath = path.join(workDir, `tts_${i}.mp3`);
 
         const ok = await synthesizeKhmerTTS(rawLine, isMale ? 'male' : 'female', clipPath, config.speedFactor);
