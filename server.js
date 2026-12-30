@@ -847,9 +847,14 @@ async function createDubbedVideo(options) {
     }
     const khmerFont = resolveKhmerFont();
     const fontFile = khmerFont.file;
-    // Do not add a large video title/banner. Keep only the small timed Khmer captions at the bottom.
+    // Burn the AI-generated Khmer story title at the top of the first video chunk.
     const escapeFilterPath = (value) => String(value).replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
-    for (let i = 0; i < Math.min(40, chineseScreenText.length); i++) {
+    const cleanVideoTitle = normalizeKhmerText(videoTitle).replace(/[\r\n]+/g, " ").trim().slice(0, 90);
+    if (cleanVideoTitle) {
+      const titleFile = path.join(workDir, "khmer-story-title.txt");
+      await fs.promises.writeFile(titleFile, cleanVideoTitle, "utf8");
+      videoFilters.push(\`drawtext=fontfile=\${escapeFilterPath(fontFile)}:textfile=\${escapeFilterPath(titleFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize='min(30\\,h/30)':line_spacing=2:borderw=2:bordercolor=black@0.9:box=1:boxcolor=black@0.62:boxborderw=10:x=(w-text_w)/2:y=h*0.035:enable='lt(t,8)'\`);
+    }    for (let i = 0; i < Math.min(40, chineseScreenText.length); i++) {
       const item = chineseScreenText[i];
       const rawX = Math.max(0, Math.min(0.999, Number(item.x) || 0));
       const rawY = Math.max(0, Math.min(0.999, Number(item.y) || 0));
