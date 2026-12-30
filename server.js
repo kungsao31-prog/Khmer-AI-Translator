@@ -1308,6 +1308,46 @@ app.post(["/api/series/jobs", "/api/translate-series", "/api/batch-video", "/api
     res.status(500).json({ ok: false, success: false, error: err.message });
   }
 });
+
+app.get("/api/series/jobs/:id", (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) {
+    return res.status(404).json({ ok: false, status: "failed", error: "រកមិនឃើញការងាររឿងភាគទេ។ សូមចាប់ផ្តើមបកប្រែម្តងទៀត។" });
+  }
+  const totalEpisodes = Math.max(1, Number(job.totalChunks) || (Array.isArray(job.chunkFiles) ? job.chunkFiles.length : 0) || (Array.isArray(job.seriesFiles) ? job.seriesFiles.length : 1));
+  const completed = Math.max(0, Math.min(totalEpisodes, Number(job.completedChunks) || 0));
+  const currentEpisode = job.status === "completed" ? totalEpisodes : Math.min(totalEpisodes, completed + 1);
+  const episodes = Array.from({ length: totalEpisodes }, (_, index) => ({
+    name: `ភាគ ${index + 1}`,
+    status: index < completed ? "completed" : (index === completed && job.status === "processing" ? "processing" : (job.status === "failed" && index === completed ? "failed" : "queued"))
+  }));
+  return res.json({
+    ok: true,
+    jobId: job.id,
+    status: job.status,
+    progress: Number(job.progress) || 0,
+    currentEpisode,
+    totalEpisodes,
+    stage: job.message || job.stage || job.status,
+    message: job.message || "",
+    error: job.error || null,
+    episodes,
+    downloadUrl: job.output ? `/api/series/jobs/${job.id}/download` : null
+  });
+});
+
+app.get("/api/series/jobs/:id/download", (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ ok: false, error: "រកមិនឃើញការងាររឿងភាគទេ" });
+  if (job.status !== "completed" || !job.output) {
+    return res.status(409).json({ ok: false, error: job.error || "វីដេអូរឿងភាគមិនទាន់រួចរាល់ទេ" });
+  }
+  if (!fs.existsSync(job.output)) {
+    return res.status(410).json({ ok: false, error: "រកមិនឃើញឯកសារ MP4 លទ្ធផលទេ។ សូមបកប្រែម្តងទៀត។" });
+  }
+  return res.download(job.output, `Khmer-Series-${job.id}.mp4`);
+});
+
 app.use(require('./studio-routes'));
 
 
