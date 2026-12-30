@@ -752,9 +752,10 @@ async function createDubbedVideo(options) {
     if (onProgress) onProgress(50, "កំពុងបង្កើតសំឡេងខ្មែរធម្មជាតិតែមួយ...");
     await runWithConcurrency(uniqueSegments, TTS_CONCURRENCY, async (segment, index) => {
       const audioPath = path.join(workDir, `speech-${String(index).padStart(5, "0")}.mp3`);
-      // Use one consistent natural Khmer female voice for every dialogue line.
-      // Never switch by detected speaker gender: that caused mixed male/female dubbing.
-      const segmentVoice = "female";
+      // Match the generated Khmer voice to the detected speaker gender.
+      // Unknown/missing speaker labels safely default to the natural female voice.
+      const speakerLabel = String(segment.speaker || "").trim().toLowerCase();
+      const segmentVoice = /^(male|man|m|ប្រុស)$/.test(speakerLabel) ? "male" : "female";
       await createKhmerSpeech(segment.text, audioPath, segmentVoice);
       audioFiles[index] = audioPath;
     });
@@ -924,8 +925,38 @@ async function createDubbedVideo(options) {
     }
     console.log("[KhmerSRT] Ready:", subtitlePath, "bytes=", subtitleStat.size, "captions=", subtitleRows.length);
 
+    // Render dialogue captions with FFmpeg drawtext using the exact font file.
+    // This avoids libass/fontconfig fallback to a font that lacks Khmer glyphs.
+    const dialogueFilters = [];
+    for (let i = 0; i < uniqueSegments.length; i++) {
+      const seg = uniqueSegments[i];
+      const caption = normalizeKhmerText(seg.text);
+      if (!caption) continue;
+      const captionParts = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+        ? Array.from(new Intl.Segmenter("km", { granularity: "word" }).segment(caption), part => part.segment)
+        : Array.from(caption);
+      const captionLines = [];
+      let captionLine = "";
+      for (const part of captionParts) {
+        const candidate = captionLine + part;
+        if (captionLine.trim() && Array.from(candidate).length > 30 && !/^\\s+$/.test(part)) {
+          captionLines.push(captionLine.trim());
+          captionLine = part.trimStart();
+        } else {
+          captionLine = candidate;
+        }
+      }
+      if (captionLine.trim()) captionLines.push(captionLine.trim());
+      const captionFile = path.join(workDir, `khmer-dialogue-${String(i).padStart(4, "0")}.txt`);
+      await fs.promises.writeFile(captionFile, captionLines.join("\\n"), "utf8");
+      const start = Math.max(0, Number(seg.start) || 0);
+      const end = Math.min(targetDuration, Math.max(start + 0.12, Number(seg.end) || start + 2));
+      dialogueFilters.push(
+        `drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(captionFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize=min(42\\,h/27):line_spacing=5:borderw=3:bordercolor=black:shadowx=1:shadowy=1:x=(w-text_w)/2:y=h-text_h-h*0.055:enable='between(t\\,${start.toFixed(3)}\\,${end.toFixed(3)})'`
+      );
+    }
+
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
-    const subtitleGraph = `subtitles=filename=${escapeFilterPath(subtitlePath)}:fontsdir=${escapeFilterPath(khmerFont.dir)}:charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=48'`;
     const graphParts = [];
     let currentVideo = "[0:v]";
     for (let i = 0; i < blurRects.length; i++) {
@@ -941,7 +972,7 @@ async function createDubbedVideo(options) {
       graphParts.push("[" + base + "][" + blurred + "]overlay=x=" + r.x + ":y=" + r.y + timed + "[" + next + "]");
       currentVideo = "[" + next + "]";
     }
-    const finalFilters = videoFilters.concat([subtitleGraph]).join(",");
+    const finalFilters = videoFilters.concat(dialogueFilters).join(",");
     graphParts.push(currentVideo + finalFilters + "[vout]");
     muxArgs.push("-filter_complex", graphParts.join(";"), "-map", "[vout]", "-map", "1:a:0", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-pix_fmt", "yuv420p", "-threads", "1", "-c:a", "copy", "-t", durStr, "-movflags", "+faststart", outputPath);
     await runFfmpeg(muxArgs, 15 * 60 * 1000);
