@@ -854,7 +854,8 @@ async function createDubbedVideo(options) {
       const titleFile = path.join(workDir, "khmer-story-title.txt");
       await fs.promises.writeFile(titleFile, cleanVideoTitle, "utf8");
       videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(titleFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize='min(30\\,h/30)':line_spacing=2:borderw=2:bordercolor=black@0.9:box=1:boxcolor=black@0.62:boxborderw=10:x=(w-text_w)/2:y=h*0.035:enable='lt(t,8)'`);
-    }    for (let i = 0; i < Math.min(40, chineseScreenText.length); i++) {
+    }
+    for (let i = 0; i < Math.min(40, chineseScreenText.length); i++) {
       const item = chineseScreenText[i];
       const rawX = Math.max(0, Math.min(0.999, Number(item.x) || 0));
       const rawY = Math.max(0, Math.min(0.999, Number(item.y) || 0));
@@ -894,9 +895,11 @@ async function createDubbedVideo(options) {
       // A pale semi-opaque panel over the blurred sample prevents source strokes
       // from remaining readable while keeping the replacement clean and legible.
       blurRects.push({ ...rect, start, end });
-      const textX = `w*${x}`, textY = `h*${y}`, textW = `w*${bw}`, textH = `h*${bh}`;
-      videoFilters.push(`drawbox=x='${textX}':y='${textY}':w='${textW}':h='${textH}':color=white@0.88:t=fill:enable='between(t,${start},${end})'`);
-      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize='${estimatedFontPx}':line_spacing=2:borderw=2:bordercolor=black@0.85:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
+      // drawbox/drawtext need numeric pixel coordinates here; w*0.x expressions
+      // are not valid for drawbox dimensions on all FFmpeg builds.
+      const textX = rect.x, textY = rect.y, textW = rect.w, textH = rect.h;
+      videoFilters.push(`drawbox=x=${textX}:y=${textY}:w=${textW}:h=${textH}:color=white@0.88:t=fill:enable='between(t,${start},${end})'`);
+      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize=${estimatedFontPx}:line_spacing=2:borderw=2:bordercolor=black@0.85:x=${textX}+(${textW}-text_w)/2:y=${textY}+(${textH}-text_h)/2:enable='between(t,${start},${end})'`);
     }
     // Burn Khmer dialogue captions into the MP4. Previously the app only generated
     // Khmer audio, so a successful dub could still have no visible Khmer subtitles.
