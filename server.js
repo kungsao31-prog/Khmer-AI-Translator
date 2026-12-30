@@ -771,7 +771,7 @@ async function createDubbedVideo(options) {
         const speechDuration = await getMediaDurationSeconds(audioFiles[j]);
         // Khmer phrasing can be longer than the source-language line. Give it enough room
         // for natural delivery, but never let it cross the next speaker/line start.
-        const hardSlot = Math.max(0.18, Math.min(targetDuration - segmentStart, nextStart - segmentStart));
+        const hardSlot = Math.max(0.18, Math.min(targetDuration - segmentStart, nextStart - segmentStart - 0.12));
         const naturalSlot = Math.max(segmentEnd - segmentStart, speechDuration / 1.35);
         const available = Math.max(0.18, Math.min(hardSlot, naturalSlot));
         slice.push({ path: audioFiles[j], start: segmentStart, maxDuration: available, sourceDuration: speechDuration });
@@ -838,13 +838,8 @@ async function createDubbedVideo(options) {
     }
     const khmerFont = resolveKhmerFont();
     const fontFile = khmerFont.file;
-    const safeTitle = normalizeKhmerText(videoTitle).slice(0, 100);
+    // Do not add a large video title/banner. Keep only the small timed Khmer captions at the bottom.
     const escapeFilterPath = (value) => String(value).replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
-    if (safeTitle) {
-      const titleFile = path.join(workDir, "khmer-video-title.txt");
-      await fs.promises.writeFile(titleFile, safeTitle, "utf8");
-      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(titleFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize=min(32\\,h/32):borderw=2:bordercolor=black:box=1:boxcolor=black@0.55:boxborderw=12:x=(w-text_w)/2:y=h*0.035:enable='lt(t,${Math.max(6, targetDuration.toFixed(3))})'`);
-    }
     for (let i = 0; i < Math.min(40, chineseScreenText.length); i++) {
       const item = chineseScreenText[i];
       const rawX = Math.max(0, Math.min(0.999, Number(item.x) || 0));
@@ -974,7 +969,7 @@ async function createDubbedVideo(options) {
       "",
       "[V4+ Styles]",
       "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-      "Style: KhmerDialogue,Noto Sans Khmer,40,&H00FFFFFF,&H000000FF,&H00101010,&H80000000,0,0,0,0,100,100,0,0,1,2.5,1,2,34,34,58,1",
+      "Style: KhmerDialogue,Noto Sans Khmer,32,&H00FFFFFF,&H000000FF,&H00101010,&H80000000,0,0,0,0,100,100,0,0,1,2,0.5,2,34,34,34,1",
       "",
       "[Events]",
       "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
