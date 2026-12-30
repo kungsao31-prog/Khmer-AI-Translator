@@ -6,6 +6,13 @@ const multer = require("multer");
 const { randomUUID } = require("crypto");
 const { spawn, spawnSync } = require("child_process");
 function resolveKhmerFont() {
+  // Prefer the pinned-in-image Noto Sans Khmer file so FFmpeg drawtext and
+  // libass subtitles use the same known Khmer OpenType font, not a fallback.
+  const bundledFont = "/usr/local/share/fonts/truetype/khmer/NotoSansKhmer-Regular.ttf";
+  if (fs.existsSync(bundledFont)) {
+    console.log("[KhmerFont] Using bundled Noto Sans Khmer =>", bundledFont);
+    return { family: "Noto Sans Khmer", file: bundledFont, dir: path.dirname(bundledFont) };
+  }
   const candidates = ["Noto Sans Khmer", "Khmer OS", "Khmer OS System"];
   for (const requestedFamily of candidates) {
     const result = spawnSync("fc-match", ["-f", "%{family}|%{file}", requestedFamily], { encoding: "utf8" });
