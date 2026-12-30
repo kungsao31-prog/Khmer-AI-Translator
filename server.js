@@ -853,7 +853,7 @@ async function createDubbedVideo(options) {
     if (cleanVideoTitle) {
       const titleFile = path.join(workDir, "khmer-story-title.txt");
       await fs.promises.writeFile(titleFile, cleanVideoTitle, "utf8");
-      videoFilters.push(\`drawtext=fontfile=\${escapeFilterPath(fontFile)}:textfile=\${escapeFilterPath(titleFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize='min(30\\,h/30)':line_spacing=2:borderw=2:bordercolor=black@0.9:box=1:boxcolor=black@0.62:boxborderw=10:x=(w-text_w)/2:y=h*0.035:enable='lt(t,8)'\`);
+      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(titleFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize='min(30\\,h/30)':line_spacing=2:borderw=2:bordercolor=black@0.9:box=1:boxcolor=black@0.62:boxborderw=10:x=(w-text_w)/2:y=h*0.035:enable='lt(t,8)'`);
     }    for (let i = 0; i < Math.min(40, chineseScreenText.length); i++) {
       const item = chineseScreenText[i];
       const rawX = Math.max(0, Math.min(0.999, Number(item.x) || 0));
