@@ -412,6 +412,8 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
     "You are an expert Chinese/English/Vietnamese/Thai-to-Khmer movie and drama translator and voice dubbing director.",
     "The user-selected source language is: " + String(sourceLanguage || "auto") + ". If it is auto, identify the language from the audio and video.",
     "Watch and listen to the entire video carefully, including spoken dialogue and on-screen captions.",
+    "Use both audio and visible video: identify which visible character is speaking from lip movement, turn-taking, facial expression and natural gestures; align each dialogue start/end to the actual spoken words, using mouth movement and gestures as visual confirmation, not as a reason to invent speech.",
+    "When the speaker changes, place the next line at that character’s actual turn. Do not assign a line to a character whose mouth is not moving when another visible character is speaking. If the speaker is off-screen, preserve the audio timing and infer gender from voice only.",
     "Transcribe and translate every spoken line into natural, expressive, conversational Khmer suitable for voice-over dubbing.",
     "Identify the speaker gender ('male' or 'female') for EVERY dialogue segment using the audible voice first and visual context as a secondary clue.",
     "Keep the same speaker gender consistent across that character's dialogue; do not alternate voices for one character. If uncertain, use the clearest voice evidence and choose male or female rather than omitting the speaker field." ,
@@ -766,6 +768,7 @@ async function createDubbedVideo(options) {
     // If a translated line is longer than the source slot, move the next line forward
     // rather than mixing two speakers over one another.
     let scheduledVoiceEnd = 0;
+    const dubbedSegments = [];
     for (let startIdx = 0; startIdx < uniqueSegments.length; startIdx += BATCH_SIZE) {
       const slice = [];
       for (let j = startIdx; j < Math.min(startIdx + BATCH_SIZE, uniqueSegments.length); j++) {
@@ -777,8 +780,9 @@ async function createDubbedVideo(options) {
         const naturalSlot = Math.max(segmentEnd - sourceStart, speechDuration / 1.35);
         const available = Math.max(0.12, Math.min(remainingVideo, naturalSlot));
         slice.push({ path: audioFiles[j], start: scheduledStart, maxDuration: available, sourceDuration: speechDuration });
-        // The mixer trims each clip to maxDuration, so this bound guarantees silence
-        // between dialogue clips even when the original subtitle timings are too close.
+        // Save the exact playback interval so the burned Khmer subtitle follows the
+        // generated Khmer voice, including any small delay needed to avoid overlap.
+        dubbedSegments.push({ ...uniqueSegments[j], start: scheduledStart, end: Math.min(targetDuration, scheduledStart + available) });
         scheduledVoiceEnd = scheduledStart + available;
       }
       const batchPath = path.join(workDir, `batch-${batchFiles.length}.m4a`);
@@ -852,10 +856,10 @@ async function createDubbedVideo(options) {
       const rawW = Math.max(0.002, Math.min(1 - rawX, Number(item.width) || 0.002));
       const rawH = Math.max(0.002, Math.min(1 - rawY, Number(item.height) || 0.002));
       // Add a narrow safety margin so no Chinese stroke leaks around the blur.
-      const x = Math.max(0, rawX - 0.008);
-      const y = Math.max(0, rawY - 0.012);
-      const bw = Math.min(1 - x, rawW + (rawX - x) + 0.008);
-      const bh = Math.min(1 - y, rawH + (rawY - y) + 0.012);
+      const x = Math.max(0, rawX - 0.015);
+      const y = Math.max(0, rawY - 0.018);
+      const bw = Math.min(1 - x, rawW + (rawX - x) + 0.015);
+      const bh = Math.min(1 - y, rawH + (rawY - y) + 0.018);
       // drawbox uses input-frame dimensions. Use a soft dark cover and center the
       // Khmer line inside the same tight OCR box with a height-aware font size.
       const boxX = `iw*${x}`, boxY = `ih*${y}`, boxW = `iw*${bw}`, boxH = `ih*${bh}`;
@@ -979,7 +983,7 @@ async function createDubbedVideo(options) {
       "[Events]",
       "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
     ];
-    for (const seg of uniqueSegments) {
+    for (const seg of (dubbedSegments.length ? dubbedSegments : uniqueSegments)) {
       const caption = normalizeKhmerText(seg.text);
       if (!caption) continue;
       const start = Math.max(0, Number(seg.start) || 0);
@@ -1002,8 +1006,8 @@ async function createDubbedVideo(options) {
       graphParts.push(currentVideo + "split=2[" + base + "][" + patch + "]");
       // Keep blur radii valid for small crops and yuv420 chroma planes.
       const blurMinSide = Math.max(4, Math.min(r.w, r.h));
-      const lumaRadius = Math.max(1, Math.min(20, Math.floor(blurMinSide / 4)));
-      const chromaRadius = Math.max(1, Math.min(10, Math.floor(blurMinSide / 8)));
+      const lumaRadius = Math.max(2, Math.min(40, Math.floor(blurMinSide / 3)));
+      const chromaRadius = Math.max(1, Math.min(20, Math.floor(blurMinSide / 6)));
       graphParts.push("[" + patch + "]crop=w=" + r.w + ":h=" + r.h + ":x=" + r.x + ":y=" + r.y + ",boxblur=" + lumaRadius + ":2:" + chromaRadius + ":2[" + blurred + "]");
       const timed = (r.start > 0 || r.end < targetDuration) ? ":enable='between(t," + r.start + "," + r.end + ")'" : "";
       graphParts.push("[" + base + "][" + blurred + "]overlay=x=" + r.x + ":y=" + r.y + timed + "[" + next + "]");
