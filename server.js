@@ -137,7 +137,7 @@ const upload = multer({
 function normalizeKhmerText(value) {
   return String(value || "")
     .normalize("NFC")
-    .replace(/[\u200B-\u200F\uFEFF]/g, "")
+    .replace(/[\u200B\uFEFF]/g, "")
     .replace(/\u25CC/g, "")
     .replace(/[\r\n]+/g, " ")
     .replace(/[ \t]+/g, " ")
@@ -831,7 +831,7 @@ async function createDubbedVideo(options) {
       // Preserve the complete Khmer translation and wrap it inside the OCR box.
       const fullKhmerText = normalizeKhmerText(item.text);
       const boxPixelWidth = Math.max(80, Math.round(bw * sourceDimensions.width));
-      const estimatedFontPx = Math.max(12, Math.min(28, Math.round(bh * sourceDimensions.height * 0.58)));
+      const estimatedFontPx = Math.max(16, Math.min(32, Math.round(bh * sourceDimensions.height * 0.66)));
       const maxCharsPerLine = Math.max(8, Math.floor(boxPixelWidth / (estimatedFontPx * 0.92)));
       const words = typeof Intl.Segmenter === "function" ? [...new Intl.Segmenter("km", { granularity: "word" }).segment(fullKhmerText)].map(part => part.segment) : fullKhmerText.split(" ");
       const wrappedLines = [];
@@ -883,7 +883,7 @@ async function createDubbedVideo(options) {
     const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=${khmerFont.family},FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
-    const subtitleGraph = `subtitles=filename='${escapeFilterPath(subtitlePath)}':fontsdir='${escapeFilterPath(khmerFont.dir)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=42'`;
+    const subtitleGraph = `subtitles=filename='${escapeFilterPath(subtitlePath)}':fontsdir='${escapeFilterPath(khmerFont.dir)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=42'`;
     const graphParts = [];
     let currentVideo = "[0:v]";
     for (let i = 0; i < blurRects.length; i++) {
