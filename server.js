@@ -4,7 +4,24 @@ const path = require("path");
 const os = require("os");
 const multer = require("multer");
 const { randomUUID } = require("crypto");
-const { spawn } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
+function resolveKhmerFont() {
+  const candidates = [
+    "Noto Sans Khmer",
+    "Khmer OS",
+    "Khmer OS System"
+  ];
+  for (const family of candidates) {
+    const result = spawnSync("fc-match", ["-f", "%{file}", family], { encoding: "utf8" });
+    const fontPath = String(result.stdout || "").trim();
+    if (result.status === 0 && fontPath && fs.existsSync(fontPath)) {
+      console.log("[KhmerFont] Using", family, "=>", fontPath);
+      return { family, file: fontPath, dir: path.dirname(fontPath) };
+    }
+  }
+  throw new Error("មិនអាចរកឃើញ Font ខ្មែរដែលបានដំឡើងទេ (Noto Sans Khmer / Khmer OS)");
+}
+
 
 const app = express();
 const PORT = Number(process.env.PORT) || 10000;
@@ -795,7 +812,8 @@ async function createDubbedVideo(options) {
       // Blur only the selected patch and overlay it on the original frame; never paint black.
       blurRects.push({ ...rect, start: 0, end: targetDuration });
     }
-    const fontFile = "/usr/share/fonts/truetype/noto/NotoSansKhmer-Regular.ttf";
+    const khmerFont = resolveKhmerFont();
+    const fontFile = khmerFont.file;
     const safeTitle = normalizeKhmerText(videoTitle).slice(0, 100);
     const escapeFilterPath = (value) => String(value).replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
     if (safeTitle) {
@@ -871,10 +889,10 @@ async function createDubbedVideo(options) {
       return wrappedCaption ? `${index + 1}\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\n${wrappedCaption}\n` : "";
     }).filter(Boolean);
     await fs.promises.writeFile(subtitlePath, "\uFEFF" + subtitleRows.join("\n"), "utf8");
-    const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
+    const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=${khmerFont.family},FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
-    const subtitleGraph = "subtitles=filename='" + escapeFilterPath(subtitlePath) + "':fontsdir=/usr/share/fonts/truetype/noto:charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=16,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=70'";
+    const subtitleGraph = "subtitles=filename='" + escapeFilterPath(subtitlePath) + "':fontsdir=${escapeFilterPath(khmerFont.dir)}:charenc=UTF-8:force_style='FontName=${khmerFont.family},FontSize=16,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=70'";
     const graphParts = [];
     let currentVideo = "[0:v]";
     for (let i = 0; i < blurRects.length; i++) {
