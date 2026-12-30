@@ -367,7 +367,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
       let completedJob=null;
       while(Date.now()-started<12*60*60*1000){
         const response=await fetch(apiUrl("/api/series/jobs/"+encodeURIComponent(jobId)),{cache:"no-store"});
-        const job=await response.json().catch(()=>({}));
+        const job=await readApiJson(response,"ពិនិត្យស្ថានភាពរឿងភាគ");
         if(!response.ok)throw new Error(job.error||"មិនអាចពិនិត្យស្ថានភាពរឿងភាគបាន");
         const pct=15+(Math.max(0,Math.min(100,Number(job.progress)||0))*.70);
         setProgress(pct,job.message||("កំពុងបកប្រែរឿងភាគ "+files.length+" ភាគ..."),true);
@@ -428,7 +428,9 @@ body{background:radial-gradient(ellipse at 50% 0%,#29213f 0,#10121f 48%,#080b13 
         const response=await fetch(apiUrl("/api/series/jobs/"+encodeURIComponent(jobId)),{cache:"no-store"});
         const job=await readApiJson(response,"ពិនិត្យស្ថានភាពរឿងភាគ");
         if(job.status==="failed"&&job.canResume){
-          const resumeResponse=await fetch(apiUrl("/api/jobs/"+encodeURIComponent(jobId)+"/resume"),{method:"POST",headers:{"Accept":"application/json"}});\n          const resumeData=await readApiJson(resumeResponse,"បន្តការងារ");\n          if(!resumeResponse.ok)throw new Error(resumeData.error||"Backend មិនអាចបន្តការងារបាន");
+          const resumeResponse=await fetch(apiUrl("/api/jobs/"+encodeURIComponent(jobId)+"/resume"),{method:"POST",headers:{"Accept":"application/json"}});
+          const resumeData=await readApiJson(resumeResponse,"បន្តការងារ");
+          if(!resumeResponse.ok)throw new Error(resumeData.error||"Backend មិនអាចបន្តការងារបាន");
         }else if(job.status==="failed")throw new Error(job.error||"ការងារចាស់មិនអាចបន្តបាន");
         else if(job.status==="completed"){completed=job;break}
         setProgress(15+Math.max(0,Math.min(100,Number(job.progress)||0))*.7,job.message||"កំពុងបន្តការងារចាស់...",true);
