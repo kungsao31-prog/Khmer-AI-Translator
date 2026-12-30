@@ -465,10 +465,20 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
             start: Math.max(0, Number(s.start) || 0),
             end: Math.max(0.5, Number(s.end) || (Number(s.start) || 0) + 2),
             speaker: String(s.speaker || "female").toLowerCase().includes("male") && !String(s.speaker || "").toLowerCase().includes("female") ? "male" : "female",
-            text: String(s.text || "").normalize("NFC").replace(/[\\u200B-\\u200F\\uFEFF]/g, "").replace(/[\\r\\n]+/g, " ").replace(/\\s+/g, " ").trim()
+            text: String(s.text || "").normalize("NFC").replace(/[\u200B-\u200F\uFEFF]/g, "").replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim()
           }))
           .filter((s) => s.text.length > 0)
           .sort((a, b) => a.start - b.start);
+        // Enforce non-overlapping subtitle slots even when the AI returns overlapping timestamps.
+        for (let i = 0; i < segments.length; i++) {
+          const nextStart = i + 1 < segments.length ? segments[i + 1].start : Number.POSITIVE_INFINITY;
+          segments[i].end = Math.max(segments[i].start + 0.2, Math.min(segments[i].end, nextStart - 0.04));
+        }
+        for (let i = segments.length - 1; i >= 0; i--) {
+          if (i + 1 < segments.length && segments[i].end > segments[i + 1].start) {
+            segments[i].end = Math.max(segments[i].start + 0.2, segments[i + 1].start - 0.04);
+          }
+        }
 
         if (!segments.length) {
           throw new Error("AI មិនរកឃើញពាក្យសន្ទនានៅក្នុងវីដេអូនេះទេ");
@@ -486,7 +496,7 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
             width: Math.max(0.002, Math.min(1, Number(item.width) || 0.002)),
             height: Math.max(0.002, Math.min(1, Number(item.height) || 0.002)),
             sourceText: String(item.sourceText || "").trim(),
-            text: String(item.text || "").normalize("NFC").replace(/[\\u200B-\\u200F\\uFEFF]/g, "").replace(/[\\r\\n]+/g, " ").replace(/\\s+/g, " ").trim()
+            text: String(item.text || "").normalize("NFC").replace(/[\u200B-\u200F\uFEFF]/g, "").replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim()
           })).filter((item) => item.text).slice(0, 20),
           segments
         };
@@ -852,7 +862,7 @@ async function createDubbedVideo(options) {
     const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
-    const subtitleGraph = "subtitles=filename='" + escapeFilterPath(subtitlePath) + "':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'";
+    const subtitleGraph = "subtitles=filename='" + escapeFilterPath(subtitlePath) + "':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=13,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=70'";
     const graphParts = [];
     let currentVideo = "[0:v]";
     for (let i = 0; i < blurRects.length; i++) {
