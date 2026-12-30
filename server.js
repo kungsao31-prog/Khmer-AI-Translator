@@ -762,19 +762,24 @@ async function createDubbedVideo(options) {
 
     if (onProgress) onProgress(70, "កំពុងរៀបចំបញ្ចូលសំឡេងខ្មែរ...");
     const BATCH_SIZE = 25;
+    // Schedule every Khmer line on one shared, non-overlapping voice timeline.
+    // If a translated line is longer than the source slot, move the next line forward
+    // rather than mixing two speakers over one another.
+    let scheduledVoiceEnd = 0;
     for (let startIdx = 0; startIdx < uniqueSegments.length; startIdx += BATCH_SIZE) {
       const slice = [];
       for (let j = startIdx; j < Math.min(startIdx + BATCH_SIZE, uniqueSegments.length); j++) {
-        const segmentStart = Math.max(0, Number(uniqueSegments[j].start) || 0);
-        const nextStart = j + 1 < uniqueSegments.length ? Math.max(segmentStart + 0.18, Number(uniqueSegments[j + 1].start) || targetDuration) : targetDuration;
-        const segmentEnd = Math.max(segmentStart + 0.18, Number(uniqueSegments[j].end) || nextStart);
+        const sourceStart = Math.max(0, Number(uniqueSegments[j].start) || 0);
+        const scheduledStart = Math.max(sourceStart, scheduledVoiceEnd + 0.06);
+        const segmentEnd = Math.max(sourceStart + 0.18, Number(uniqueSegments[j].end) || sourceStart + 2);
         const speechDuration = await getMediaDurationSeconds(audioFiles[j]);
-        // Khmer phrasing can be longer than the source-language line. Give it enough room
-        // for natural delivery, but never let it cross the next speaker/line start.
-        const hardSlot = Math.max(0.18, Math.min(targetDuration - segmentStart, nextStart - segmentStart - 0.12));
-        const naturalSlot = Math.max(segmentEnd - segmentStart, speechDuration / 1.35);
-        const available = Math.max(0.18, Math.min(hardSlot, naturalSlot));
-        slice.push({ path: audioFiles[j], start: segmentStart, maxDuration: available, sourceDuration: speechDuration });
+        const remainingVideo = Math.max(0.12, targetDuration - scheduledStart);
+        const naturalSlot = Math.max(segmentEnd - sourceStart, speechDuration / 1.35);
+        const available = Math.max(0.12, Math.min(remainingVideo, naturalSlot));
+        slice.push({ path: audioFiles[j], start: scheduledStart, maxDuration: available, sourceDuration: speechDuration });
+        // The mixer trims each clip to maxDuration, so this bound guarantees silence
+        // between dialogue clips even when the original subtitle timings are too close.
+        scheduledVoiceEnd = scheduledStart + available;
       }
       const batchPath = path.join(workDir, `batch-${batchFiles.length}.m4a`);
       await mixAudioBatch(slice, batchPath);
@@ -1006,6 +1011,7 @@ async function createDubbedVideo(options) {
     }
     const finalFilters = videoFilters.join(",");
     graphParts.push(currentVideo + (finalFilters ? finalFilters : "") + dialogueAssFilter + "[vout]");
+    // Use ONLY the generated Khmer voice track (input 1); the original Chinese audio on input 0 is never mapped.
     muxArgs.push("-filter_complex", graphParts.join(";"), "-map", "[vout]", "-map", "1:a:0", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-pix_fmt", "yuv420p", "-threads", "1", "-c:a", "copy", "-t", durStr, "-movflags", "+faststart", outputPath);
     await runFfmpeg(muxArgs, 15 * 60 * 1000);
 
