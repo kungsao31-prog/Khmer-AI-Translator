@@ -124,10 +124,10 @@ const upload = multer({
 function normalizeKhmerText(value) {
   return String(value || "")
     .normalize("NFC")
-    .replace(/[\\u200B-\\u200F\\uFEFF]/g, "")
-    .replace(/\\u25CC(?=[\\u17B6-\\u17D3\\u17DD])/g, "")
-    .replace(/[\\r\\n]+/g, " ")
-    .replace(/[ \\t]+/g, " ")
+    .replace(/[\u200B-\u200F\uFEFF]/g, "")
+    .replace(/\u25CC(?=[\u17B6-\u17D3\u17DD])/g, "")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/[ \t]+/g, " ")
     .trim();
 }
 
@@ -160,11 +160,7 @@ async function runWithConcurrency(items, concurrency, worker) {
 }
 
 function splitKhmerText(text, maxLen = 170) {
-  const clean = String(text || "")
-    .normalize("NFC")
-    .replace(/[\u200B-\u200F\uFEFF]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const clean = normalizeKhmerText(text);
   if (!clean) return [];
 
   const segmenterAvailable = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function";
@@ -836,7 +832,7 @@ async function createDubbedVideo(options) {
         }
       }
       if (currentLine) wrappedLines.push(currentLine);
-      await fs.promises.writeFile(textFile, wrappedLines.join("\\n"), "utf8");
+      await fs.promises.writeFile(textFile, wrappedLines.join("\n"), "utf8");
       const rect = pixelRect(x, y, bw, bh);
       // Replace the source-language box with a blurred sample from the same frame.
       blurRects.push({ ...rect, start, end });
@@ -849,7 +845,7 @@ async function createDubbedVideo(options) {
     const subtitleRows = segments.map((seg, index) => {
       const start = Math.max(0, Number(seg.start) || 0);
       const end = Math.min(targetDuration, Math.max(start + 0.2, Number(seg.end) || start + 2));
-      const caption = String(seg.text || "").normalize("NFC").replace(/[\u200B-\u200F\uFEFF]/g, "").replace(/[\r\n]+/g, " ").replace(/[ \t]+/g, " ").trim();
+      const caption = normalizeKhmerText(seg.text);
       // Wrap Khmer captions at word boundaries so long lines never run off the video edges.
       const parts = typeof Intl.Segmenter === "function"
         ? Array.from(new Intl.Segmenter("km", { granularity: "word" }).segment(caption), part => part.segment)
@@ -1065,7 +1061,7 @@ async function processChunkPipeline(job, chunkPaths) {
 
   updateJob(job, "processing", 95, `កំពុងភ្ជាប់ទាំង ${dubbedOutputs.length} វគ្គជាវីដេអូ MP4 តែមួយ...`);
   const listPath = path.join(job.work, "concat.txt");
-  const listBody = dubbedOutputs.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\\n");
+  const listBody = dubbedOutputs.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n");
   await fs.promises.writeFile(listPath, listBody, "utf8");
   const finalOut = path.join(job.work, `khmer-full-${job.id}.mp4`);
   await runFfmpeg(["-y", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy", "-movflags", "+faststart", finalOut]);
