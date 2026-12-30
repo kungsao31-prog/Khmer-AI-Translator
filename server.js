@@ -932,19 +932,34 @@ async function createDubbedVideo(options) {
       const seg = uniqueSegments[i];
       const caption = normalizeKhmerText(seg.text);
       if (!caption) continue;
-      const captionParts = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
-        ? Array.from(new Intl.Segmenter("km", { granularity: "word" }).segment(caption), part => part.segment)
-        : Array.from(caption);
+      // Keep Khmer base consonants, vowels, diacritics and coeng sequences together.
+      // Wrap only between Unicode grapheme clusters, never individual code points.
+      const graphemes = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+        ? Array.from(new Intl.Segmenter("km", { granularity: "grapheme" }).segment(caption), part => part.segment)
+        : [caption];
       const captionLines = [];
       let captionLine = "";
-      for (const part of captionParts) {
-        const candidate = captionLine + part;
-        if (captionLine.trim() && Array.from(candidate).length > 30 && !/^\\s+$/.test(part)) {
-          captionLines.push(captionLine.trim());
-          captionLine = part.trimStart();
-        } else {
-          captionLine = candidate;
+      let clusterCount = 0;
+      for (const cluster of graphemes) {
+        if (cluster === "\n") {
+          if (captionLine.trim()) captionLines.push(captionLine.trim());
+          captionLine = "";
+          clusterCount = 0;
+          continue;
         }
+        if (clusterCount >= 26 && /^\s+$/.test(cluster)) {
+          if (captionLine.trim()) captionLines.push(captionLine.trim());
+          captionLine = "";
+          clusterCount = 0;
+          continue;
+        }
+        if (clusterCount >= 30) {
+          if (captionLine.trim()) captionLines.push(captionLine.trim());
+          captionLine = "";
+          clusterCount = 0;
+        }
+        captionLine += cluster;
+        if (!/^\s+$/.test(cluster)) clusterCount++;
       }
       if (captionLine.trim()) captionLines.push(captionLine.trim());
       const captionFile = path.join(workDir, `khmer-dialogue-${String(i).padStart(4, "0")}.txt`);
