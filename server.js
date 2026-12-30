@@ -719,13 +719,38 @@ async function createDubbedVideo(options) {
     if (!Number.isFinite(targetDuration) || targetDuration <= 0) {
       targetDuration = await getMediaDurationSeconds(inputPath);
     }
-    const maxSegEnd = segments.reduce((m, s) => Math.max(m, Number(s.end) || 0), 0);
-    if (!Number.isFinite(targetDuration) || targetDuration <= 0) {
-      targetDuration = maxSegEnd + 1;
+    const maxSegEnd = segments.reduce((m, item) => Math.max(m, Number(item.end) || 0), 0);
+    if (!Number.isFinite(targetDuration) || targetDuration <= 0) targetDuration = maxSegEnd + 1;
+
+    // Normalize dialogue timeline to prevent duplicate and overlapping captions.
+    const renderSegments = segments
+      .map((item) => ({
+        ...item,
+        start: Math.max(0, Math.min(targetDuration, Number(item.start) || 0)),
+        end: Math.max(0, Math.min(targetDuration, Number(item.end) || 0)),
+        text: normalizeKhmerText(item.text)
+      }))
+      .filter((item) => item.text && item.end > item.start)
+      .sort((a, b) => a.start - b.start);
+    const uniqueSegments = [];
+    for (const item of renderSegments) {
+      const previous = uniqueSegments[uniqueSegments.length - 1];
+      if (previous && previous.text === item.text && item.start <= previous.end + 0.35) {
+        previous.end = Math.max(previous.end, item.end);
+        continue;
+      }
+      uniqueSegments.push({ ...item });
     }
+    for (let i = 0; i < uniqueSegments.length; i++) {
+      const next = uniqueSegments[i + 1];
+      if (next && uniqueSegments[i].end > next.start) {
+        uniqueSegments[i].end = Math.max(uniqueSegments[i].start + 0.12, next.start);
+      }
+    }
+    if (!uniqueSegments.length) throw new Error("មិនមានប្រយោគខ្មែរដែលអាចបង្ហាញបានទេ");
 
     if (onProgress) onProgress(50, "កំពុងបង្កើតសំឡេងខ្មែរធម្មជាតិតែមួយ...");
-    await runWithConcurrency(segments, TTS_CONCURRENCY, async (segment, index) => {
+    await runWithConcurrency(uniqueSegments, TTS_CONCURRENCY, async (segment, index) => {
       const audioPath = path.join(workDir, `speech-${String(index).padStart(5, "0")}.mp3`);
       // Use one consistent natural Khmer female voice for every dialogue line.
       // Never switch by detected speaker gender: that caused mixed male/female dubbing.
@@ -736,12 +761,12 @@ async function createDubbedVideo(options) {
 
     if (onProgress) onProgress(70, "កំពុងរៀបចំបញ្ចូលសំឡេងខ្មែរ...");
     const BATCH_SIZE = 25;
-    for (let startIdx = 0; startIdx < segments.length; startIdx += BATCH_SIZE) {
+    for (let startIdx = 0; startIdx < uniqueSegments.length; startIdx += BATCH_SIZE) {
       const slice = [];
-      for (let j = startIdx; j < Math.min(startIdx + BATCH_SIZE, segments.length); j++) {
-        const segmentStart = Math.max(0, Number(segments[j].start) || 0);
-        const nextStart = j + 1 < segments.length ? Math.max(segmentStart + 0.18, Number(segments[j + 1].start) || targetDuration) : targetDuration;
-        const segmentEnd = Math.max(segmentStart + 0.18, Number(segments[j].end) || nextStart);
+      for (let j = startIdx; j < Math.min(startIdx + BATCH_SIZE, uniqueSegments.length); j++) {
+        const segmentStart = Math.max(0, Number(uniqueSegments[j].start) || 0);
+        const nextStart = j + 1 < uniqueSegments.length ? Math.max(segmentStart + 0.18, Number(uniqueSegments[j + 1].start) || targetDuration) : targetDuration;
+        const segmentEnd = Math.max(segmentStart + 0.18, Number(uniqueSegments[j].end) || nextStart);
         const speechDuration = await getMediaDurationSeconds(audioFiles[j]);
         // Khmer phrasing can be longer than the source-language line. Give it enough room
         // for natural delivery, but never let it cross the next speaker/line start.
@@ -863,19 +888,19 @@ async function createDubbedVideo(options) {
     // Burn Khmer dialogue captions into the MP4. Previously the app only generated
     // Khmer audio, so a successful dub could still have no visible Khmer subtitles.
     const subtitlePath = path.join(workDir, "khmer-dialogue.srt");
-    const subtitleRows = segments.map((seg, index) => {
+    const subtitleRows = uniqueSegments.map((seg, index) => {
       const start = Math.max(0, Number(seg.start) || 0);
-      const end = Math.min(targetDuration, Math.max(start + 0.2, Number(seg.end) || start + 2));
+      const end = Math.min(targetDuration, Math.max(start + 0.12, Number(seg.end) || start + 2));
       const caption = normalizeKhmerText(seg.text);
-      // Wrap Khmer captions at word boundaries so long lines never run off the video edges.
-      const parts = typeof Intl.Segmenter === "function"
+      // Preserve Khmer Unicode marks; wrap at word boundaries rather than cutting syllables.
+      const parts = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
         ? Array.from(new Intl.Segmenter("km", { granularity: "word" }).segment(caption), part => part.segment)
-        : caption.split(/(\s+)/).filter(Boolean);
+        : Array.from(caption);
       const lines = [];
       let line = "";
       for (const part of parts) {
         const candidate = line + part;
-        if (line.trim() && candidate.trim().length > 26 && !/^\s+$/.test(part)) {
+        if (line.trim() && Array.from(candidate).length > 30 && !/^\\s+$/.test(part)) {
           lines.push(line.trim());
           line = part.trimStart();
         } else {
@@ -883,14 +908,14 @@ async function createDubbedVideo(options) {
         }
       }
       if (line.trim()) lines.push(line.trim());
-      const wrappedCaption = lines.join("\n");
-      return wrappedCaption ? `${index + 1}\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\n${wrappedCaption}\n` : "";
+      const wrappedCaption = lines.join("\\n");
+      return String(index + 1) + "\\n" + formatSrtTime(start) + " --> " + formatSrtTime(end) + "\\n" + wrappedCaption + "\\n";
     }).filter(Boolean);
     await fs.promises.writeFile(subtitlePath, "\uFEFF" + subtitleRows.join("\n"), "utf8");
     const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=${khmerFont.family},FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
-    const subtitleGraph = `subtitles=filename='${escapeFilterPath(subtitlePath)}':fontsdir='${escapeFilterPath(khmerFont.dir)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=42'`;
+    const subtitleGraph = `subtitles=filename='${escapeFilterPath(subtitlePath)}':fontsdir='${escapeFilterPath(khmerFont.dir)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=48'`;
     const graphParts = [];
     let currentVideo = "[0:v]";
     for (let i = 0; i < blurRects.length; i++) {
