@@ -862,7 +862,7 @@ async function createDubbedVideo(options) {
     const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
-    const subtitleGraph = "subtitles=filename='" + escapeFilterPath(subtitlePath) + "':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=13,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=70'";
+    const subtitleGraph = "subtitles=filename='" + escapeFilterPath(subtitlePath) + "':fontsdir=/usr/share/fonts/truetype/noto:charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=13,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=70'";
     const graphParts = [];
     let currentVideo = "[0:v]";
     for (let i = 0; i < blurRects.length; i++) {
