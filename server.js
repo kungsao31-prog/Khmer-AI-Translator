@@ -1489,6 +1489,37 @@ app.post(["/api/tts", "/api/speak"], async (req, res) => {
 
 app.use(require("./khmer-core-routes"));
 
+function getRenderDiagnostics() {
+  const run = (command, args) => {
+    const result = spawnSync(command, args, { encoding: "utf8", timeout: 10000, maxBuffer: 1024 * 1024 });
+    return { ok: result.status === 0, output: String(result.stdout || "") + String(result.stderr || "") };
+  };
+  const filters = run("ffmpeg", ["-hide_banner", "-filters"]);
+  const drawtext = run("ffmpeg", ["-hide_banner", "-h", "filter=drawtext"]);
+  const font = run("fc-match", ["-f", "%{family}|%{file}", "Noto Sans Khmer"]);
+  const filterText = filters.output;
+  const drawtextText = drawtext.output;
+  const fontParts = font.output.trim().split("|");
+  const fontPath = fontParts[1] || "";
+  const fontExists = Boolean(font.ok && fontPath && fs.existsSync(fontPath));
+  return {
+    ok: filters.ok && drawtext.ok && fontExists,
+    ffmpegAvailable: filters.ok,
+    subtitlesFilter: /\bsubtitles\b/.test(filterText),
+    assFilter: /\bass\s/.test(filterText),
+    drawtextFilter: /\bdrawtext\b/.test(filterText),
+    drawtextTextShaping: /text_shaping/.test(drawtextText),
+    libassBuildFlag: /--enable-libass/.test(run("ffmpeg", ["-hide_banner", "-buildconf"]).output),
+    khmerFont: { matchedFamily: fontParts[0] || "", file: fontPath, exists: fontExists },
+    note: "This reports installed capabilities only; it does not certify correct Khmer glyph shaping in an MP4."
+  };
+}
+
+app.get("/api/render-diagnostics", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  return res.json(getRenderDiagnostics());
+});
+
 app.get("/api/*", (req, res) => {
   console.log(`[API GET] ${req.originalUrl}`);
   const uuidMatch = req.originalUrl.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
@@ -1551,37 +1582,6 @@ app.get("/api/*", (req, res) => {
     return res.json({ ok: true, success: true, jobs: Array.from(jobs.values()).reverse() });
   }
   return res.status(404).json({ ok: false, error: `រកមិនឃើញតំណភ្ជាប់ API (${req.path})` });
-});
-
-function getRenderDiagnostics() {
-  const run = (command, args) => {
-    const result = spawnSync(command, args, { encoding: "utf8", timeout: 10000, maxBuffer: 1024 * 1024 });
-    return { ok: result.status === 0, output: String(result.stdout || "") + String(result.stderr || "") };
-  };
-  const filters = run("ffmpeg", ["-hide_banner", "-filters"]);
-  const drawtext = run("ffmpeg", ["-hide_banner", "-h", "filter=drawtext"]);
-  const font = run("fc-match", ["-f", "%{family}|%{file}", "Noto Sans Khmer"]);
-  const filterText = filters.output;
-  const drawtextText = drawtext.output;
-  const fontParts = font.output.trim().split("|");
-  const fontPath = fontParts[1] || "";
-  const fontExists = Boolean(font.ok && fontPath && fs.existsSync(fontPath));
-  return {
-    ok: filters.ok && drawtext.ok && fontExists,
-    ffmpegAvailable: filters.ok,
-    subtitlesFilter: /\bsubtitles\b/.test(filterText),
-    assFilter: /\bass\s/.test(filterText),
-    drawtextFilter: /\bdrawtext\b/.test(filterText),
-    drawtextTextShaping: /text_shaping/.test(drawtextText),
-    libassBuildFlag: /--enable-libass/.test(run("ffmpeg", ["-hide_banner", "-buildconf"]).output),
-    khmerFont: { matchedFamily: fontParts[0] || "", file: fontPath, exists: fontExists },
-    note: "This reports installed capabilities only; it does not certify correct Khmer glyph shaping in an MP4."
-  };
-}
-
-app.get("/api/render-diagnostics", (req, res) => {
-  res.setHeader("Cache-Control", "no-store");
-  return res.json(getRenderDiagnostics());
 });
 
 app.use(require('./chunk-translator'));
