@@ -306,8 +306,10 @@ function guessVideoMimeType(filePath) {
 async function uploadGeminiFile(filePath, mimeType, displayName) {
   const stat = await fs.promises.stat(filePath);
   const startUrl = `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(getGeminiApiKey())}`;
+  const uploadTimeout = AbortSignal.timeout(5 * 60 * 1000);
   const startRes = await fetch(startUrl, {
     method: "POST",
+    signal: uploadTimeout,
     headers: {
       "X-Goog-Upload-Protocol": "resumable",
       "X-Goog-Upload-Command": "start",
@@ -327,6 +329,7 @@ async function uploadGeminiFile(filePath, mimeType, displayName) {
   const fileStream = fs.createReadStream(filePath);
   const uploadRes = await fetch(uploadUrl, {
     method: "POST",
+    signal: uploadTimeout,
     headers: {
       "Content-Length": String(stat.size),
       "X-Goog-Upload-Offset": "0",
@@ -383,6 +386,7 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
   const mimeType = guessVideoMimeType(filePath);
   if (onProgress) onProgress(18, "កំពុងបញ្ជូនវីដេអូទៅឱ្យ AI វិភាគ...");
   const uploaded = await uploadGeminiFile(filePath, mimeType, originalName);
+  if (onProgress) onProgress(24, "បានបញ្ជូនវីដេអូទៅ Gemini រួច · កំពុងរៀបចំវិភាគសំឡេង និងអក្សរ...");
 
   const prompt = [
     "You are an expert Chinese/English/Vietnamese/Thai-to-Khmer movie and drama translator and voice dubbing director.",
