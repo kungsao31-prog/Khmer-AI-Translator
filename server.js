@@ -885,15 +885,18 @@ async function createDubbedVideo(options) {
       if (currentLine) wrappedLines.push(currentLine);
       await fs.promises.writeFile(textFile, wrappedLines.join("\n"), "utf8");
       const rect = pixelRect(x, y, bw, bh);
-      // Replace the source-language box with a blurred sample from the same frame.
+      // Strongly soften and fully conceal the original Chinese characters.
+      // A pale semi-opaque panel over the blurred sample prevents source strokes
+      // from remaining readable while keeping the replacement clean and legible.
       blurRects.push({ ...rect, start, end });
       const textX = `w*${x}`, textY = `h*${y}`, textW = `w*${bw}`, textH = `h*${bh}`;
-      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize='${estimatedFontPx}':line_spacing=2:borderw=1:bordercolor=black:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
+      videoFilters.push(`drawbox=x='${textX}':y='${textY}':w='${textW}':h='${textH}':color=white@0.88:t=fill:enable='between(t,${start},${end})'`);
+      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize='${estimatedFontPx}':line_spacing=2:borderw=2:bordercolor=black@0.85:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
     }
     // Burn Khmer dialogue captions into the MP4. Previously the app only generated
     // Khmer audio, so a successful dub could still have no visible Khmer subtitles.
     const subtitlePath = path.join(workDir, "khmer-dialogue.srt");
-    const subtitleRows = uniqueSegments.map((seg, index) => {
+    const subtitleRows = dubbedSegments.map((seg, index) => {
       const start = Math.max(0, Number(seg.start) || 0);
       const end = Math.min(targetDuration, Math.max(start + 0.12, Number(seg.end) || start + 2));
       const caption = normalizeKhmerText(seg.text);
@@ -989,7 +992,8 @@ async function createDubbedVideo(options) {
       const start = Math.max(0, Number(seg.start) || 0);
       const end = Math.min(targetDuration, Math.max(start + 0.12, Number(seg.end) || start + 2));
       const safeCaption = assEscape(caption);
-      const wrapped = wrapKhmerCaption(safeCaption, 30);
+      const wrapped = wrapKhmerCaption(safeCaption, 26);
+      // Keep dialogue captions synced to the actual generated Khmer speech window.
       assRows.push(`Dialogue: 0,${toAssTime(start)},${toAssTime(end)},KhmerDialogue,,0,0,0,,${wrapped}`);
     }
     await fs.promises.writeFile(assPath, assRows.join("\n") + "\n", "utf8");
