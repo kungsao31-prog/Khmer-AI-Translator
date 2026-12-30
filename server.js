@@ -403,7 +403,7 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
     "- Translate every complete spoken sentence into natural, grammatical Khmer. Do not summarize, omit short words, or add unspoken words.",
     "- Use standard Khmer Unicode spelling. Preserve all consonants, dependent vowels, independent vowels, subscripts, diacritics and final consonants. Proofread every sentence for missing vowel signs and broken syllables.",
     "- Never split a Khmer word across subtitle segments. Keep complete words and natural phrase boundaries.",
-    "- Normalize returned Khmer text to Unicode NFC. Do not transliterate Khmer into Latin letters.",
+    "- Normalize returned Khmer text to Unicode NFC. Do not transliterate Khmer into Latin letters.",\n    "- IMPORTANT: The spoken-dialogue segments are the ONLY source for the main Khmer subtitles and Khmer dubbing. Translate what is actually spoken in the audio, not the Chinese subtitle wording when it differs.",\n    "- Write idiomatic standard Khmer that a native Khmer speaker would naturally say. Keep every required vowel sign, subscrip, diacritic and final consonant; never output broken or incomplete Khmer words.",\n    "- Before returning each segment, silently proofread the Khmer spelling and grammar. If a phrase is uncertain, use a simpler correct Khmer phrase that preserves the full spoken meaning.",\n    "- Do not mix Chinese characters, English text, pinyin, OCR fragments, timestamps, speaker labels or explanations into any Khmer segment.text or videoTitle.",\n    "- Keep each subtitle to a complete natural phrase. Prefer one or two readable lines; do not force excessive text into a short display interval.",
     "Rules:",
     "- start and end must be accurate timestamps in seconds matching actual speech.",
     "- Translate every spoken line completely and faithfully; do not omit meaning or cut off sentences. Keep wording natural, but never sacrifice completeness merely to make it shorter.",
@@ -460,7 +460,7 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
             start: Math.max(0, Number(s.start) || 0),
             end: Math.max(0.5, Number(s.end) || (Number(s.start) || 0) + 2),
             speaker: String(s.speaker || "female").toLowerCase().includes("male") && !String(s.speaker || "").toLowerCase().includes("female") ? "male" : "female",
-            text: String(s.text || "").trim()
+            text: String(s.text || "").normalize("NFC").replace(/[\\u200B-\\u200F\\uFEFF]/g, "").replace(/[\\r\\n]+/g, " ").replace(/\\s+/g, " ").trim()
           }))
           .filter((s) => s.text.length > 0)
           .sort((a, b) => a.start - b.start);
@@ -481,7 +481,7 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
             width: Math.max(0.002, Math.min(1, Number(item.width) || 0.002)),
             height: Math.max(0.002, Math.min(1, Number(item.height) || 0.002)),
             sourceText: String(item.sourceText || "").trim(),
-            text: String(item.text || "").trim()
+            text: String(item.text || "").normalize("NFC").replace(/[\\u200B-\\u200F\\uFEFF]/g, "").replace(/[\\r\\n]+/g, " ").replace(/\\s+/g, " ").trim()
           })).filter((item) => item.text).slice(0, 20),
           segments
         };
