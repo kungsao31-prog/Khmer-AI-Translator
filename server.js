@@ -908,14 +908,24 @@ async function createDubbedVideo(options) {
         }
       }
       if (line.trim()) lines.push(line.trim());
-      const wrappedCaption = lines.join("\\n");
-      return String(index + 1) + "\\n" + formatSrtTime(start) + " --> " + formatSrtTime(end) + "\\n" + wrappedCaption + "\\n";
+      const wrappedCaption = lines.join("\n");
+      return String(index + 1) + "\n" + formatSrtTime(start) + " --> " + formatSrtTime(end) + "\n" + wrappedCaption + "\n";
     }).filter(Boolean);
-    await fs.promises.writeFile(subtitlePath, "\uFEFF" + subtitleRows.join("\n"), "utf8");
-    const subtitleFilter = `subtitles=filename='${escapeFilterPath(subtitlePath)}':charenc=UTF-8:force_style='FontName=${khmerFont.family},FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=55'`;
+    // Write the subtitle file atomically and verify it exists before FFmpeg opens it.
+    await fs.promises.mkdir(workDir, { recursive: true });
+    const subtitleTempPath = subtitlePath + ".tmp";
+    const subtitleContent = "\uFEFF" + subtitleRows.join("\n");
+    await fs.promises.writeFile(subtitleTempPath, subtitleContent, "utf8");
+    await fs.promises.rename(subtitleTempPath, subtitlePath);
+    await fs.promises.access(subtitlePath, fs.constants.R_OK);
+    const subtitleStat = await fs.promises.stat(subtitlePath);
+    if (!subtitleStat.isFile() || subtitleStat.size < 8) {
+      throw new Error("ឯកសារអក្សរខ្មែរ SRT មិនបានបង្កើតត្រឹមត្រូវទេ");
+    }
+    console.log("[KhmerSRT] Ready:", subtitlePath, "bytes=", subtitleStat.size, "captions=", subtitleRows.length);
 
     const muxArgs = ["-y", "-threads", "1", "-i", inputPath, "-i", mixedAudioPath];
-    const subtitleGraph = `subtitles=filename='${escapeFilterPath(subtitlePath)}':fontsdir='${escapeFilterPath(khmerFont.dir)}':charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=48'`;
+    const subtitleGraph = `subtitles=filename=${escapeFilterPath(subtitlePath)}:fontsdir=${escapeFilterPath(khmerFont.dir)}:charenc=UTF-8:force_style='FontName=Noto Sans Khmer,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=48'`;
     const graphParts = [];
     let currentVideo = "[0:v]";
     for (let i = 0; i < blurRects.length; i++) {
