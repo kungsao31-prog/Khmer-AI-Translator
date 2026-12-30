@@ -1304,7 +1304,7 @@ app.post(["/api/series/jobs", "/api/translate-series", "/api/batch-video", "/api
   }
 });
 
-app.get("/api/series/jobs/:id", (req, res) => {
+app.get(["/api/series/jobs/:id", "/api/series/status/:id"], (req, res) => {
   const job = jobs.get(req.params.id);
   if (!job) {
     return res.status(404).json({ ok: false, status: "failed", error: "រកមិនឃើញការងាររឿងភាគទេ។ សូមចាប់ផ្តើមបកប្រែម្តងទៀត។" });
@@ -1326,6 +1326,7 @@ app.get("/api/series/jobs/:id", (req, res) => {
     stage: job.message || job.stage || job.status,
     message: job.message || "",
     error: job.error || null,
+    canResume: job.status === "failed" && Boolean(job.input && fs.existsSync(job.input)),
     episodes,
     downloadUrl: job.output ? `/api/series/jobs/${job.id}/download` : null
   });
@@ -1346,7 +1347,7 @@ app.get("/api/series/jobs/:id/download", (req, res) => {
 app.use(require('./studio-routes'));
 
 
-app.post("/api/jobs/:id/resume", (req, res) => {
+app.post(["/api/jobs/:id/resume", "/api/series/jobs/:id/resume"], (req, res) => {
   const job = jobs.get(req.params.id);
   if (!job) return res.status(404).json({ ok: false, error: "រកមិនឃើញការងារនេះទេ" });
   if (activeMediaJobId) return res.status(409).json({ ok: false, error: "មានការងារផ្សេងកំពុងដំណើរការ សូមរង់ចាំ" });
