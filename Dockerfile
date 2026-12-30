@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libharfbuzz0b \
     libfribidi0 \
     && mkdir -p /usr/local/share/fonts/truetype/khmer \
-    && curl -fL --retry 3 --connect-timeout 20 "https://notofonts.github.io/khmer/fonts/NotoSansKhmer/googlefonts/ttf/NotoSansKhmer-Regular.ttf" -o /usr/local/share/fonts/truetype/khmer/NotoSansKhmer-Regular.ttf \
+    && curl -fL --retry 3 --connect-timeout 20 "https://notofonts.github.io/khmer/fonts/NotoSansKhmer/unhinted/ttf/NotoSansKhmer-Regular.ttf" -o /usr/local/share/fonts/truetype/khmer/NotoSansKhmer-Regular.ttf \
     && pip3 install --no-cache-dir --break-system-packages edge-tts \
     && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
