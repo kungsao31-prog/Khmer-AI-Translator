@@ -893,7 +893,7 @@ async function createDubbedVideo(options) {
       // Blur only the Chinese source box; center its single-line Khmer replacement.
       // Spoken dialogue captions remain a separate subtitle track at the bottom.
       blurRects.push({ ...rect, start, end });
-      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize=${overlayFontPx}:line_spacing=1:borderw=2:bordercolor=black@0.95:box=1:boxcolor=black@0.28:boxborderw=3:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
+      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize=${overlayFontPx}:line_spacing=0:borderw=2:bordercolor=black@0.95:box=1:boxcolor=black@0.28:boxborderw=3:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
     }
     // Burn Khmer dialogue captions into the MP4. Previously the app only generated
     // Khmer audio, so a successful dub could still have no visible Khmer subtitles.
