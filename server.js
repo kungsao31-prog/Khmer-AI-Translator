@@ -452,14 +452,16 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
     "- start and end must be accurate timestamps in seconds matching actual speech.",
     "- Translate every spoken line completely and faithfully; do not omit meaning or cut off sentences. Keep wording natural, but never sacrifice completeness merely to make it shorter.",
     "- Create a short, engaging Khmer story title based on the actual plot; do not leave videoTitle empty.",
-    "- Detect ONLY Chinese-language on-screen captions, dialogue subtitles, or story text. Never mask or replace English letters, Latin words, logos, watermarks, UI icons, or unrelated background signs.",
-    "- For every Chinese text item, return its exact original characters in sourceText and a complete, faithful, natural Khmer translation in text. Do not omit words or truncate the translation.",
+    "- Detect ALL readable foreign-language on-screen text overlays that appear as subtitles, captions, dialogue text, or story text, including Chinese, English/Latin, Japanese, Korean, Thai, Vietnamese and other non-Khmer scripts. Do NOT detect Khmer text.",
+    "- Detect text that appears or changes during playback, not only text visible in the first frame. Follow each text overlay as it moves or changes position.",
+    "- Do not detect faces, people, objects, scenery, or unrelated background signs. Prioritize subtitle/caption overlays that visibly pop onto the video.",
+    "- Return the exact visible characters in sourceText. The backend uses these boxes ONLY to blur the original text; do not create replacement text for this field.",
     "- Return one onScreenText item per separate visible text line/block, with start/end seconds and normalized x,y,width,height (0.0 to 1.0) measured against the FULL video frame.",
-    "- Bounding boxes must cover every stroke of the Chinese glyphs with a small safety margin; do not include faces or unrelated objects.",
-    "- x,y,width,height describe the Chinese text line against the full frame. Include a little padding around the outside strokes so no Chinese fragments remain visible.",
-    "- Track changing text: create separate timed items whenever the displayed words or position changes. Use accurate first-visible and last-visible timestamps.",
-    "- Do not return duplicate boxes for the same text. Maximum 20 distinct timed text items.",
-    "- If no readable Chinese or English caption text exists, return an empty onScreenText array.",
+    "- Bounding boxes must tightly cover the complete visible text line, including all letters, punctuation and diacritics, with only a small safety margin. Never include faces or unrelated objects.",
+    "- x,y,width,height describe the actual text overlay, not a fixed subtitle band or a guessed location. Follow its true location anywhere in the frame.",
+    "- Track changing text and movement: create separate timed items whenever the displayed words or position changes. Use accurate first-visible and last-visible timestamps.",
+    "- Do not return duplicate boxes for the same text. Maximum 40 distinct timed text items.",
+    "- If no readable non-Khmer subtitle/caption/story overlay exists, return an empty onScreenText array.",
     "- Ensure segments do not overlap and are sorted chronologically."
   ].join("\n");
 
@@ -821,14 +823,18 @@ async function createDubbedVideo(options) {
     await runFfmpeg(finalAudioArgs, 3 * 60 * 1000);
 
     if (onProgress) onProgress(85, "កំពុងភ្ជាប់សំឡេងខ្មែរចូលវីដេអូ...");
-    // OCR replacement: AI returns normalized boxes (0..1). Delogo softly removes
-    // the original Chinese caption, then drawtext writes its Khmer translation.
+    // AI returns normalized boxes (0..1) for foreign-language caption overlays.
+    // Blur only the original overlay; Khmer dialogue subtitles remain at the bottom.
     const videoFilters = [];
     const blurRects = [];
-    // Automatically detect and blur Chinese on-screen text using AI OCR boxes only.
-    // Manual draggable masks are intentionally disabled; no user positioning is required.
-    const chineseScreenText = (Array.isArray(onScreenText) ? onScreenText : []).filter((item) => /[\u3400-\u4DBF\u4E00-\u9FFF]/.test(String(item.sourceText || "")));
-    const hasOcrMasks = chineseScreenText.length > 0;
+    // Automatically blur AI-detected non-Khmer subtitle/caption overlays.
+    // Include Chinese, English/Latin and other foreign scripts; never blur Khmer dialogue.
+    // No manual dragging or fixed-position guessing is used.
+    const foreignScreenText = (Array.isArray(onScreenText) ? onScreenText : []).filter((item) => {
+      const source = String(item.sourceText || "").normalize("NFC").trim();
+      return source.length > 0 && /[\p{L}\p{N}]/u.test(source) && !/^[\u1780-\u17FF\s\p{P}\p{N}]+$/u.test(source);
+    });
+    const hasOcrMasks = foreignScreenText.length > 0;
     const sourceDimensions = hasOcrMasks ? await getVideoDimensions(inputPath) : null;
     const pixelRect = (x, y, w, h) => {
       // Even coordinates avoid crop failures with yuv420p chroma subsampling.
@@ -850,8 +856,8 @@ async function createDubbedVideo(options) {
       await fs.promises.writeFile(titleFile, cleanVideoTitle, "utf8");
       videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(titleFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize='min(30\\,h/30)':line_spacing=2:borderw=2:bordercolor=black@0.9:box=1:boxcolor=black@0.62:boxborderw=10:x=(w-text_w)/2:y=h*0.035:enable='lt(t,8)'`);
     }
-    for (let i = 0; i < Math.min(40, chineseScreenText.length); i++) {
-      const item = chineseScreenText[i];
+    for (let i = 0; i < Math.min(40, foreignScreenText.length); i++) {
+      const item = foreignScreenText[i];
       const rawX = Math.max(0, Math.min(0.999, Number(item.x) || 0));
       const rawY = Math.max(0, Math.min(0.999, Number(item.y) || 0));
       const rawW = Math.max(0.002, Math.min(1 - rawX, Number(item.width) || 0.002));
