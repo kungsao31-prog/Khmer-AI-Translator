@@ -904,7 +904,7 @@ async function createDubbedVideo(options) {
       // are not valid for drawbox dimensions on all FFmpeg builds.
       const textX = rect.x, textY = rect.y, textW = rect.w, textH = rect.h;
       videoFilters.push(`drawbox=x=${textX}:y=${textY}:w=${textW}:h=${textH}:color=white@0.88:t=fill:enable='between(t,${start},${end})'`);
-      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize=${estimatedFontPx}:line_spacing=2:borderw=2:bordercolor=black@0.85:x=${textX}+(${textW}-text_w)/2:y=${textY}+(${textH}-text_h)/2:enable='between(t,${start},${end})'`);
+      // Only the ASS dialogue track below renders Khmer captions; avoid a duplicate OCR text overlay.
     }
     // Burn Khmer dialogue captions into the MP4. Previously the app only generated
     // Khmer audio, so a successful dub could still have no visible Khmer subtitles.
@@ -994,7 +994,7 @@ async function createDubbedVideo(options) {
       "",
       "[V4+ Styles]",
       "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-      "Style: KhmerDialogue,Noto Sans Khmer,32,&H00FFFFFF,&H000000FF,&H00101010,&H80000000,0,0,0,0,100,100,0,0,1,2,0.5,2,34,34,34,1",
+      "Style: KhmerDialogue,Noto Sans Khmer,25,&H00FFFFFF,&H000000FF,&H00101010,&H80000000,0,0,0,0,100,100,0,0,1,2,0.4,2,42,42,72,1",
       "",
       "[Events]",
       "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
@@ -1005,7 +1005,7 @@ async function createDubbedVideo(options) {
       const start = Math.max(0, Number(seg.start) || 0);
       const end = Math.min(targetDuration, Math.max(start + 0.12, Number(seg.end) || start + 2));
       const safeCaption = assEscape(caption);
-      const wrapped = wrapKhmerCaption(safeCaption, 26);
+      const wrapped = wrapKhmerCaption(safeCaption, 42);
       // Keep dialogue captions synced to the actual generated Khmer speech window.
       assRows.push(`Dialogue: 0,${toAssTime(start)},${toAssTime(end)},KhmerDialogue,,0,0,0,,${wrapped}`);
     }
