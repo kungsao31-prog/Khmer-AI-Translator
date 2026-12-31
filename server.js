@@ -825,12 +825,11 @@ async function createDubbedVideo(options) {
     // the original Chinese caption, then drawtext writes its Khmer translation.
     const videoFilters = [];
     const blurRects = [];
-    const hasManualMask = options.manualMask && options.manualMask.enabled !== false;
-    const chineseScreenText = (Array.isArray(onScreenText) ? onScreenText : []).filter((item) => /[\u3400-\u4DBF\u4E00-\u9FFF]/.test(String(item.sourceText || "")) && String(item.text || "").trim());
+    // Automatically detect and blur Chinese on-screen text using AI OCR boxes only.
+    // Manual draggable masks are intentionally disabled; no user positioning is required.
+    const chineseScreenText = (Array.isArray(onScreenText) ? onScreenText : []).filter((item) => /[\u3400-\u4DBF\u4E00-\u9FFF]/.test(String(item.sourceText || "")));
     const hasOcrMasks = chineseScreenText.length > 0;
-    // FFmpeg delogo x/y/w/h options are integer pixel coordinates, not iw/ih expressions.
-    // Resolve the source dimensions once and convert normalized preview coordinates to pixels.
-    const sourceDimensions = (hasManualMask || hasOcrMasks) ? await getVideoDimensions(inputPath) : null;
+    const sourceDimensions = hasOcrMasks ? await getVideoDimensions(inputPath) : null;
     const pixelRect = (x, y, w, h) => {
       // Even coordinates avoid crop failures with yuv420p chroma subsampling.
       const evenDown = (n) => Math.max(0, Math.floor(n / 2) * 2);
@@ -840,16 +839,7 @@ async function createDubbedVideo(options) {
       const ph = Math.max(2, evenDown(Math.min(sourceDimensions.height - py, Math.round(h * sourceDimensions.height))));
       return { x: px, y: py, w: Math.min(pw, evenDown(sourceDimensions.width - px)), h: Math.min(ph, evenDown(sourceDimensions.height - py)) };
     };
-    if (hasManualMask) {
-      const m = options.manualMask;
-      const mx = Math.max(0, Math.min(0.98, Number(m.x) || 0));
-      const my = Math.max(0, Math.min(0.98, Number(m.y) || 0));
-      const mw = Math.max(0.02, Math.min(1 - mx, Number(m.w) || 0.22));
-      const mh = Math.max(0.02, Math.min(1 - my, Number(m.h) || 0.09));
-      const rect = pixelRect(mx, my, mw, mh);
-      // Blur only the selected patch and overlay it on the original frame; never paint black.
-      blurRects.push({ ...rect, start: 0, end: targetDuration });
-    }
+
     const khmerFont = resolveKhmerFont();
     const fontFile = khmerFont.file;
     // Burn the AI-generated Khmer story title at the top of the first video chunk.
@@ -866,34 +856,14 @@ async function createDubbedVideo(options) {
       const rawY = Math.max(0, Math.min(0.999, Number(item.y) || 0));
       const rawW = Math.max(0.002, Math.min(1 - rawX, Number(item.width) || 0.002));
       const rawH = Math.max(0.002, Math.min(1 - rawY, Number(item.height) || 0.002));
-      // Add a narrow safety margin so no Chinese stroke leaks around the blur.
-      const x = Math.max(0, rawX - 0.015);
-      const y = Math.max(0, rawY - 0.018);
-      const bw = Math.min(1 - x, rawW + (rawX - x) + 0.015);
-      const bh = Math.min(1 - y, rawH + (rawY - y) + 0.018);
-      // drawbox uses input-frame dimensions. Use a soft dark cover and center the
-      // Khmer line inside the same tight OCR box with a height-aware font size.
-      const boxX = `iw*${x}`, boxY = `ih*${y}`, boxW = `iw*${bw}`, boxH = `ih*${bh}`;
-      const start = Math.max(0, Number(item.start) || 0), end = Math.max(start + 0.2, Number(item.end) || start + 4);
-      const textFile = path.join(workDir, `khmer-screen-text-${i}.txt`);
-      // Keep the OCR replacement on exactly one line; size it to fit both box width and height.
-      const fullKhmerText = normalizeKhmerText(item.text).replace(/\s+/g, " ").trim();
-      const boxPixelWidth = Math.max(80, Math.round(bw * sourceDimensions.width));
+      // Use the AI-detected Chinese text bounds directly, without expanding over nearby faces or objects.
+      const x = rawX, y = rawY, bw = rawW, bh = rawH;
+      const start = Math.max(0, Number(item.start) || 0);
+      const end = Math.max(start + 0.2, Number(item.end) || start + 4);
       const rect = pixelRect(x, y, bw, bh);
-      const textX = rect.x, textY = rect.y, textW = rect.w, textH = rect.h;
-      const graphemeCount = Math.max(1, Array.from(
-        typeof Intl !== "undefined" && Intl.Segmenter
-          ? new Intl.Segmenter("km", { granularity: "grapheme" }).segment(fullKhmerText)
-          : fullKhmerText
-      ).length);
-      const widthFitFontPx = Math.floor(boxPixelWidth / (graphemeCount * 0.68));
-      const heightFitFontPx = Math.floor(textH * 0.62);
-      const overlayFontPx = Math.max(10, Math.min(32, widthFitFontPx, heightFitFontPx));
-      await fs.promises.writeFile(textFile, fullKhmerText, "utf8");
-      // Blur only the Chinese source box; center its single-line Khmer replacement.
-      // Spoken dialogue captions remain a separate subtitle track at the bottom.
+      // Keep only a clean blur over the original Chinese text. Khmer dialogue is
+      // rendered once in the separate bottom subtitle track below.
       blurRects.push({ ...rect, start, end });
-      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize=${overlayFontPx}:line_spacing=0:borderw=2:bordercolor=black@0.95:box=1:boxcolor=black@0.28:boxborderw=3:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
     }
     // Burn Khmer dialogue captions into the MP4. Previously the app only generated
     // Khmer audio, so a successful dub could still have no visible Khmer subtitles.
