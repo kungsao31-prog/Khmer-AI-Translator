@@ -779,11 +779,11 @@ async function createDubbedVideo(options) {
       for (let j = startIdx; j < Math.min(startIdx + BATCH_SIZE, uniqueSegments.length); j++) {
         const sourceStart = Math.max(0, Number(uniqueSegments[j].start) || 0);
         const scheduledStart = Math.max(sourceStart, scheduledVoiceEnd + 0.06);
-        const segmentEnd = Math.max(sourceStart + 0.18, Number(uniqueSegments[j].end) || sourceStart + 2);
         const speechDuration = await getMediaDurationSeconds(audioFiles[j]);
         const remainingVideo = Math.max(0.12, targetDuration - scheduledStart);
-        const naturalSlot = Math.max(segmentEnd - sourceStart, speechDuration / 1.35);
-        const available = Math.max(0.12, Math.min(remainingVideo, naturalSlot));
+        // Keep the complete generated Khmer utterance; do not squeeze it into
+        // the shorter source subtitle interval, which causes clipped/misaligned speech.
+        const available = Math.max(0.12, Math.min(remainingVideo, speechDuration + 0.08));
         slice.push({ path: audioFiles[j], start: scheduledStart, maxDuration: available, sourceDuration: speechDuration });
         // Save the exact playback interval so the burned Khmer subtitle follows the
         // generated Khmer voice, including any small delay needed to avoid overlap.
