@@ -144,10 +144,13 @@ const upload = multer({
 function normalizeKhmerText(value) {
   return String(value || "")
     .normalize("NFC")
-    .replace(/[\u200B\uFEFF]/g, "")
+    .replace(/[\u200B-\u200F\uFEFF]/g, "")
     .replace(/\u25CC/g, "")
     .replace(/[\r\n]+/g, " ")
     .replace(/[ \t]+/g, " ")
+    // Remove accidental spaces inside Khmer syllables, without joining words.
+    .replace(/([\u1780-\u17A2]) +([\u17B6-\u17C5\u17C7-\u17D3])/g, "$1$2")
+    .replace(/(\u17D2) +([\u1780-\u17A2])/g, "$1$2")
     .trim();
 }
 
@@ -431,6 +434,8 @@ async function analyzeVideoWithFallbackUsingKey(filePath, originalName, onProgre
     "KHMER ORTHOGRAPHY AND SPEECH ACCURACY:",
     "- Return each Khmer subtitle as complete natural phrases; do not split a word or syllable between adjacent segments.",
     "- Never output the Unicode dotted-circle character (U+25CC / ◌) in Khmer text. Output real Khmer letters, vowels and subscripts only.",
+    "- CRITICAL KHMER SPACING: Never insert a space inside a Khmer syllable. Do not separate a consonant from its dependent vowel, coeng sign (្), subscript consonant, or diacritic. Write លោក, រឿង, and អ្នក as complete words, never with spaces inside them.",
+    "- Use normal spaces only between complete Khmer words. Keep each word intact in one subtitle segment whenever possible.",
     "- Preserve every Khmer dependent vowel, subscript consonant, diacritic and final consonant; proofread each sentence against the audio.",
     "- Normalize all Khmer text to Unicode NFC before returning JSON.",
     "- Listen to the audio first; transcribe exact spoken meaning before translating. Do not rely on OCR captions as a substitute for speech.",
