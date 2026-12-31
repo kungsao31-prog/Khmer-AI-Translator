@@ -876,31 +876,23 @@ async function createDubbedVideo(options) {
       const boxX = `iw*${x}`, boxY = `ih*${y}`, boxW = `iw*${bw}`, boxH = `ih*${bh}`;
       const start = Math.max(0, Number(item.start) || 0), end = Math.max(start + 0.2, Number(item.end) || start + 4);
       const textFile = path.join(workDir, `khmer-screen-text-${i}.txt`);
-      // Preserve the complete Khmer translation and wrap it inside the OCR box.
-      const fullKhmerText = normalizeKhmerText(item.text);
+      // Keep the OCR replacement on exactly one line; size it to fit both box width and height.
+      const fullKhmerText = normalizeKhmerText(item.text).replace(/\\s+/g, " ").trim();
       const boxPixelWidth = Math.max(80, Math.round(bw * sourceDimensions.width));
-      const estimatedFontPx = Math.max(16, Math.min(32, Math.round(bh * sourceDimensions.height * 0.66)));
-      const maxCharsPerLine = Math.max(8, Math.floor(boxPixelWidth / (estimatedFontPx * 0.92)));
-      const words = typeof Intl.Segmenter === "function" ? [...new Intl.Segmenter("km", { granularity: "word" }).segment(fullKhmerText)].map(part => part.segment) : fullKhmerText.split(" ");
-      const wrappedLines = [];
-      let currentLine = "";
-      for (const word of words) {
-        const candidate = currentLine ? currentLine + " " + word : word;
-        if (currentLine && candidate.length > maxCharsPerLine) {
-          wrappedLines.push(currentLine);
-          currentLine = word;
-        } else {
-          currentLine = candidate;
-        }
-      }
-      if (currentLine) wrappedLines.push(currentLine);
-      await fs.promises.writeFile(textFile, wrappedLines.join("\n"), "utf8");
       const rect = pixelRect(x, y, bw, bh);
-      // Blur the exact Chinese text region, then render its Khmer replacement
-      // back into the same box (separate from spoken dialogue subtitles at bottom).
-      blurRects.push({ ...rect, start, end });
       const textX = rect.x, textY = rect.y, textW = rect.w, textH = rect.h;
-      const overlayFontPx = Math.max(14, Math.min(34, Math.round(textH * 0.68)));
+      const graphemeCount = Math.max(1, Array.from(
+        typeof Intl !== "undefined" && Intl.Segmenter
+          ? new Intl.Segmenter("km", { granularity: "grapheme" }).segment(fullKhmerText)
+          : fullKhmerText
+      ).length);
+      const widthFitFontPx = Math.floor(boxPixelWidth / (graphemeCount * 0.68));
+      const heightFitFontPx = Math.floor(textH * 0.62);
+      const overlayFontPx = Math.max(10, Math.min(32, widthFitFontPx, heightFitFontPx));
+      await fs.promises.writeFile(textFile, fullKhmerText, "utf8");
+      // Blur only the Chinese source box; center its single-line Khmer replacement.
+      // Spoken dialogue captions remain a separate subtitle track at the bottom.
+      blurRects.push({ ...rect, start, end });
       videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize=${overlayFontPx}:line_spacing=1:borderw=2:bordercolor=black@0.95:box=1:boxcolor=black@0.28:boxborderw=3:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
     }
     // Burn Khmer dialogue captions into the MP4. Previously the app only generated
