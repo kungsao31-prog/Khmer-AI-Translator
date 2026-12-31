@@ -877,7 +877,7 @@ async function createDubbedVideo(options) {
       const start = Math.max(0, Number(item.start) || 0), end = Math.max(start + 0.2, Number(item.end) || start + 4);
       const textFile = path.join(workDir, `khmer-screen-text-${i}.txt`);
       // Keep the OCR replacement on exactly one line; size it to fit both box width and height.
-      const fullKhmerText = normalizeKhmerText(item.text).replace(/\\s+/g, " ").trim();
+      const fullKhmerText = normalizeKhmerText(item.text).replace(/\s+/g, " ").trim();
       const boxPixelWidth = Math.max(80, Math.round(bw * sourceDimensions.width));
       const rect = pixelRect(x, y, bw, bh);
       const textX = rect.x, textY = rect.y, textW = rect.w, textH = rect.h;
