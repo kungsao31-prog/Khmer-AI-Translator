@@ -896,15 +896,12 @@ async function createDubbedVideo(options) {
       if (currentLine) wrappedLines.push(currentLine);
       await fs.promises.writeFile(textFile, wrappedLines.join("\n"), "utf8");
       const rect = pixelRect(x, y, bw, bh);
-      // Strongly soften and fully conceal the original Chinese characters.
-      // A pale semi-opaque panel over the blurred sample prevents source strokes
-      // from remaining readable while keeping the replacement clean and legible.
+      // Blur the exact Chinese text region, then render its Khmer replacement
+      // back into the same box (separate from spoken dialogue subtitles at bottom).
       blurRects.push({ ...rect, start, end });
-      // drawbox/drawtext need numeric pixel coordinates here; w*0.x expressions
-      // are not valid for drawbox dimensions on all FFmpeg builds.
       const textX = rect.x, textY = rect.y, textW = rect.w, textH = rect.h;
-      videoFilters.push(`drawbox=x=${textX}:y=${textY}:w=${textW}:h=${textH}:color=white@0.88:t=fill:enable='between(t,${start},${end})'`);
-      // Only the ASS dialogue track below renders Khmer captions; avoid a duplicate OCR text overlay.
+      const overlayFontPx = Math.max(14, Math.min(34, Math.round(textH * 0.68)));
+      videoFilters.push(`drawtext=fontfile=${escapeFilterPath(fontFile)}:textfile=${escapeFilterPath(textFile)}:text_shaping=1:fix_bounds=1:fontcolor=white:fontsize=${overlayFontPx}:line_spacing=1:borderw=2:bordercolor=black@0.95:box=1:boxcolor=black@0.28:boxborderw=3:x='${textX}+(${textW}-text_w)/2':y='${textY}+(${textH}-text_h)/2':enable='between(t,${start},${end})'`);
     }
     // Burn Khmer dialogue captions into the MP4. Previously the app only generated
     // Khmer audio, so a successful dub could still have no visible Khmer subtitles.
@@ -1023,8 +1020,8 @@ async function createDubbedVideo(options) {
       graphParts.push(currentVideo + "split=2[" + base + "][" + patch + "]");
       // Keep blur radii valid for small crops and yuv420 chroma planes.
       const blurMinSide = Math.max(4, Math.min(r.w, r.h));
-      const lumaRadius = Math.max(2, Math.min(40, Math.floor(blurMinSide / 3)));
-      const chromaRadius = Math.max(1, Math.min(20, Math.floor(blurMinSide / 6)));
+      const lumaRadius = Math.max(8, Math.min(60, Math.floor(blurMinSide / 2)));
+      const chromaRadius = Math.max(4, Math.min(30, Math.floor(blurMinSide / 4)));
       graphParts.push("[" + patch + "]crop=w=" + r.w + ":h=" + r.h + ":x=" + r.x + ":y=" + r.y + ",boxblur=" + lumaRadius + ":2:" + chromaRadius + ":2[" + blurred + "]");
       const timed = (r.start > 0 || r.end < targetDuration) ? ":enable='between(t," + r.start + "," + r.end + ")'" : "";
       graphParts.push("[" + base + "][" + blurred + "]overlay=x=" + r.x + ":y=" + r.y + timed + "[" + next + "]");
