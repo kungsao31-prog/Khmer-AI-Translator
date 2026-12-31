@@ -921,7 +921,7 @@ async function createDubbedVideo(options) {
       let line = "";
       for (const part of parts) {
         const candidate = line + part;
-        if (line.trim() && Array.from(candidate).length > 30 && !/^\s+$/.test(part)) {
+        if (line.trim() && Array.from(candidate).length > 54 && !/^\s+$/.test(part)) {
           lines.push(line.trim());
           line = part.trimStart();
         } else {
@@ -994,7 +994,7 @@ async function createDubbedVideo(options) {
       "",
       "[V4+ Styles]",
       "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-      "Style: KhmerDialogue,Noto Sans Khmer,25,&H00FFFFFF,&H000000FF,&H00101010,&H80000000,0,0,0,0,100,100,0,0,1,2,0.4,2,42,42,72,1",
+      "Style: KhmerDialogue,Noto Sans Khmer,22,&H00FFFFFF,&H000000FF,&H00101010,&H80000000,0,0,0,0,100,100,0,0,1,2,0.4,2,42,42,82,1",
       "",
       "[Events]",
       "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
@@ -1005,7 +1005,7 @@ async function createDubbedVideo(options) {
       const start = Math.max(0, Number(seg.start) || 0);
       const end = Math.min(targetDuration, Math.max(start + 0.12, Number(seg.end) || start + 2));
       const safeCaption = assEscape(caption);
-      const wrapped = wrapKhmerCaption(safeCaption, 42);
+      const wrapped = wrapKhmerCaption(safeCaption, 54);
       // Keep dialogue captions synced to the actual generated Khmer speech window.
       assRows.push(`Dialogue: 0,${toAssTime(start)},${toAssTime(end)},KhmerDialogue,,0,0,0,,${wrapped}`);
     }
